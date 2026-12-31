@@ -379,7 +379,8 @@ class HeadOfficeHeartbeatAPITest {
 		}
 		assertEquals("{\"appVersion\":\"2.1.0\",\"ownership\":{\"CATALOGUE\":\"LOCAL\",\"CUSTOMERS\":\"LOCAL\",\"PAYMENT_METHODS\":\"LOCAL\","
 				+ "\"PROMOTIONS\":\"HEAD_OFFICE\",\"LOYALTY\":\"LOCAL\",\"SUPPLY\":\"LOCAL\",\"SELLERS\":\"LOCAL\",\"USERS\":\"LOCAL\"},\"salesUpstreams\":[\"HEAD_OFFICE\"],"
-				+ "\"loyaltyEnabled\":true}", bodies.get(0));
+				+ "\"loyaltyEnabled\":true,\"memory\":{\"usedMb\":0,\"maxMb\":0}}", bodies.get(0).replaceAll("Mb\":\\d+", "Mb\":0"),
+				"3.14.0: with the memory of its Tomcat");
 		assertEquals("{\"appVersion\":\"2.1.0\"}", bodies.get(1), "as before task 3.6");
 
 		api.heartbeat(principal(), new ObjectMapper().readValue(bodies.get(0), HeadOfficeHeartbeatDTO.class));

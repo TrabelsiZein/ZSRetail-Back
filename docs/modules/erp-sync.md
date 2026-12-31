@@ -196,6 +196,7 @@ turned off, or planned again, during the run came back as it was. Now:
   of the last run; `0 0 * * * *`, the default of most jobs, is minute 0 of each hour. Its French words are those of the ERP jobs page
   (`JobScheduleTest` and the front's `tools/erp-jobs-check.mjs` have the same list).
 - Each value that really changes writes the event `ERP_JOB_CHANGED` (`event-log.md`), never a run.
+- An order of the headoffice goes through the same locked change (`changeByHeadOffice`, `store-jobs.md`).
 - Tests: `ErpJobChangedDuringRunTest` (the real scheduler, API and service on H2), `JobScheduleTest`, `ErpSyncJobServiceTest`.
 
 **Removed job type `EXPORT_CUSTOMERS`** (3.1.1): never implemented (the runner only logged "not yet implemented", every
@@ -1113,8 +1114,8 @@ dependency on another connector:
     Business Central as ..."), Business Central's own error text on a refusal (`{"error":{"code","message"}}`). The
     connector's writes: `GetOnly` lets a POST to `.../salesOrders` (no query) through, since step 7 one to
     `.../shipAndInvoice`, since 3.6.0 one to `.../salesReturnOrders`, nothing else.
-  - With a connector posting tickets whole (`ApplicationModeService.isWholeTicketExport`) `ZZDataInitializer` seeds
-    `EXPORT_RETURNS` and `EXPORT_SESSIONS` disabled (switched on by hand); the old `pushSession`, `pushReturnHeader` /
+  - `ZZDataInitializer` seeds `EXPORT_RETURNS` and `EXPORT_SESSIONS` disabled (switched on by hand; since 3.14.0 with every
+    connector, before only with one posting tickets whole, `ApplicationModeService.isWholeTicketExport`); the old `pushSession`, `pushReturnHeader` /
     `Line` / `updateReturnStatus` answer a failure (the whole calls `pushReturn` and `pushClosing` replace them).
 - **The closings with their payments (3.6.0, branch `feature/parafendri-returns`)**, API v1.2 § 5,
   `companies(<id>)/posClosings`: a TERMINATED cash session and **all its payments in one POST** (the list `payments`),

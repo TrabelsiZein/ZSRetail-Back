@@ -60,6 +60,11 @@ public enum DataDomain {
 	 */
 	COMPANY_INFO(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
 	/**
+	 * 3.14.0: the changes of a store's ERP jobs made at the head office (storejobs.enabled there), each addressed to its store; no
+	 * ownership line: the store may change them again.
+	 */
+	STORE_JOBS(null, DataOwner.LOCAL, DataOwner.HEAD_OFFICE),
+	/**
 	 * 3.12.0 (ZEN): the discounts per item, copied down where the promotions are the head office's; no ownership line. Last: an
 	 * import of thousands of codes comes after everything else of a cycle.
 	 */

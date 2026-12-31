@@ -33,6 +33,7 @@ import com.digithink.zsretail.store.holink.service.PaymentMethodsDownHandler;
 import com.digithink.zsretail.store.holink.service.SellersDownHandler;
 import com.digithink.zsretail.store.holink.service.SentValuesDownHandler;
 import com.digithink.zsretail.store.holink.service.UsersDownHandler;
+import com.digithink.zsretail.store.holink.service.StoreJobsDownHandler;
 import com.digithink.zsretail.store.holink.service.StoreSettingsDownHandler;
 import com.digithink.zsretail.store.holink.service.LinkExchangeLog;
 import com.digithink.zsretail.store.holink.service.LoyaltySwitches;
@@ -51,7 +52,7 @@ import lombok.extern.log4j.Log4j2;
  * step 6, part D3: every ONLINE answer also pulls CONVENTIONS (a blocked card within this rhythm), where the store has
  * their handler; a failure never changes the heartbeat's result. 3.7.0, exchange step 3 (A1): an ONLINE answer
  * announcing a VOUCHER_USES change the store does not have yet also pulls that domain. 3.12.0: the same for ITEM_DISCOUNTS,
- * PAYMENT_METHODS, SELLERS, USERS and STORE_SETTINGS; 3.13.0: for COMPANY_INFO.
+ * PAYMENT_METHODS, SELLERS, USERS and STORE_SETTINGS; 3.13.0: for COMPANY_INFO; 3.14.0: for STORE_JOBS.
  */
 @Component
 @ConditionalOnInstallation(Installation.LINKED_TO_HEAD_OFFICE)
@@ -118,6 +119,10 @@ public class HeartbeatJob implements LinkJob {
 	/** 3.13.0: the company information the head office sends, on every linked store. */
 	@Autowired(required = false)
 	private ObjectProvider<CompanyInfoDownHandler> companyInfo;
+
+	/** 3.14.0: the ERP jobs of the store, changed from the head office, on every linked store. */
+	@Autowired(required = false)
+	private ObjectProvider<StoreJobsDownHandler> storeJobs;
 
 	/** 3.12.0: the sellers copied down, where they are the head office's; no bean elsewhere. */
 	@Autowired(required = false)
@@ -238,6 +243,7 @@ public class HeartbeatJob implements LinkJob {
 		more |= pullUsers(online ? result : null);
 		more |= online && pullSentValues(storeSettings, result.getStoreSettings());
 		more |= online && pullSentValues(companyInfo, result.getCompanyInfo());
+		more |= online && pullSentValues(storeJobs, result.getStoreJobs());
 		String detail = online ? "head office time " + result.getServerTime() : result.getMessage();
 		if (previous != result.getState()) {
 			log.info("Head office link: {} -> {} ({})", previous, result.getState(), detail);
@@ -294,7 +300,7 @@ public class HeartbeatJob implements LinkJob {
 	}
 
 	/**
-	 * 3.12.0 (ZEN): the settings the head office sends (3.13.0: the company information too) pulled now when it tells a change this
+	 * 3.12.0 (ZEN): the settings the head office sends (3.13.0: the company information; 3.14.0: the ERP jobs) pulled now when it tells a change this
 	 * store does not have. True when the head office does not know the present values of this store: the next heartbeat then comes
 	 * after the catch-up delay and tells them, once for the same values. A head office that sends none: no request, no query. A
 	 * failure never changes the heartbeat's result.

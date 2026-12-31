@@ -33,6 +33,18 @@ class JobScheduleTest {
 	}
 
 	@Test
+	@DisplayName("Valid: it can be read, comes one day and fits its column")
+	void valid() {
+		for (String cron : new String[] { "0 */15 * * * *", "0 0 * * * ?", "0 20 2 * * *", "0 0 0 1 1 *", "0 0 8 * * MON-FRI" }) {
+			assertTrue(JobSchedule.valid(cron), cron);
+		}
+		for (String cron : new String[] { null, "", " ", "every day", "*/15 * * * *", "0 60 * * * *", "0 0 0 30 2 *",
+				"0 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24 * * * *" }) {
+			assertFalse(JobSchedule.valid(cron), cron);
+		}
+	}
+
+	@Test
 	@DisplayName("The words of the screen")
 	void words() {
 		String[][] said = { { "0 0 * * * *", "Chaque heure, à la minute 0" }, { "0 30 * * * *", "Chaque heure, à la minute 30" },

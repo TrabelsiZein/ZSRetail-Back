@@ -61,6 +61,11 @@ public class ReturnExportService implements ErpExportJob {
 		return ErpSyncJobType.EXPORT_RETURNS;
 	}
 
+	@Override
+	public long waiting() {
+		return returnHeaderRepository.countWaitingForErp();
+	}
+
 	/** Through the proxy, in the same transaction the export method had when the runner called it. */
 	@Override
 	@Transactional

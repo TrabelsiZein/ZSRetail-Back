@@ -1,5 +1,5 @@
 -- ============================================================
--- Version 3.14.0 (in progress) — nothing yet but the version check, the release notes section and the version
+-- Version 3.14.0 (in progress) — an index on the tickets waiting for the ERP, the release notes section and the version
 -- ============================================================
 -- Deployment order (a database at 3.13.1; CHANGELOG.md, 3.14.0, "Before deployment"):
 --   1) Bring the database to 3.13.1 first (db/3.13.1/update.sql). This script stops, without changing anything, while
@@ -38,6 +38,17 @@ BEGIN
 	SET NOEXEC ON;
 END
 GO
+
+-- >>> section erp-waiting
+-- The tickets waiting for the ERP, counted at each heartbeat of a store whose head office follows its ERP jobs (every 3 minutes,
+-- SalesHeaderRepository.countWaitingForErp): only those tickets are in the index, the count never reads the whole table. Not
+-- Hibernate's (an entity cannot declare a filter), as ix_sales_header_convention (db/3.6.0). A store and a head office have the table.
+IF OBJECT_ID(N'sales_header', N'U') IS NOT NULL
+	AND NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'ix_sales_header_erp_waiting' AND object_id = OBJECT_ID(N'sales_header'))
+	EXEC(N'CREATE INDEX ix_sales_header_erp_waiting ON sales_header (synchronization_status, status)
+		WHERE status = ''COMPLETED'' AND synchronization_status <> ''TOTALLY_SYNCHED''');
+GO
+-- <<< section erp-waiting
 
 -- >>> section release-notes
 -- What the application shows of 3.14.0 (French), written again at each run. Empty until a step tells the users something:

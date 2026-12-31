@@ -3,6 +3,8 @@ package com.digithink.zsretail.store.holink.client;
 import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.time.LocalDate;
+import java.lang.management.ManagementFactory;
+import java.lang.management.MemoryUsage;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -70,6 +72,7 @@ import com.digithink.zsretail.store.holink.service.PaymentMethodsDownHandler;
 import com.digithink.zsretail.store.holink.service.SellersDownHandler;
 import com.digithink.zsretail.store.holink.service.CompanyInfoDownHandler;
 import com.digithink.zsretail.store.holink.service.UsersDownHandler;
+import com.digithink.zsretail.store.holink.service.StoreJobsDownHandler;
 import com.digithink.zsretail.store.holink.service.StoreSettingsDownHandler;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -278,12 +281,17 @@ public class HeadOfficeClient {
 						.withStoreSettings(answer.body.getStoreSettings()) // 3.12.0
 						.withSellers(answer.body.getSellers()) // 3.12.0
 						.withCompanyInfo(answer.body.getCompanyInfo()) // 3.13.0
-						.withUsers(answer.body.getUsers()); // 3.13.0
+						.withUsers(answer.body.getUsers()) // 3.13.0
+						.withStoreJobs(answer.body.getStoreJobs()); // 3.14.0
 	}
 
 	/** 3.13.0: the company information the head office sends, on every linked store. */
 	@Autowired(required = false)
 	private ObjectProvider<CompanyInfoDownHandler> companyInfo;
+
+	/** 3.14.0: the ERP jobs of the store, seen and changed from the head office, on every linked store. */
+	@Autowired(required = false)
+	private ObjectProvider<StoreJobsDownHandler> storeJobs;
 
 	/** 3.12.0: the head office's sellers; no bean on a store that decides its own. */
 	@Autowired(required = false)
@@ -343,6 +351,12 @@ public class HeadOfficeClient {
 			if (staff != null) {
 				body.setUsers(staff.report()); // the same
 			}
+			StoreJobsDownHandler jobs = storeJobs == null ? null : storeJobs.getIfAvailable();
+			if (jobs != null) {
+				body.setStoreJobs(jobs.heartbeat()); // null when the head office does not ask for them
+			}
+			MemoryUsage heap = ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
+			body.setMemory(new HeadOfficeHeartbeatDTO.Memory(heap.getUsed() >> 20, heap.getMax() < 0 ? null : heap.getMax() >> 20));
 		}
 		return body;
 	}

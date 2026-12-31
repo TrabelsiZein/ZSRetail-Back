@@ -85,6 +85,11 @@ public class TicketExportService implements ErpExportJob {
 		return ErpSyncJobType.EXPORT_TICKETS;
 	}
 
+	@Override
+	public long waiting() {
+		return salesHeaderRepository.countWaitingForErp();
+	}
+
 	/** Through the proxy, in the same transaction the export method had when the runner called it. */
 	@Override
 	@Transactional

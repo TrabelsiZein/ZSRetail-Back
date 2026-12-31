@@ -6,6 +6,9 @@ import java.util.Optional;
 
 import javax.persistence.LockModeType;
 
+import javax.persistence.QueryHint;
+
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -82,5 +85,15 @@ public interface CashierSessionRepository extends _BaseRepository<CashierSession
 	// Find sessions that are CLOSED or TERMINATED and not totally synched
 	List<CashierSession> findByStatusInAndSynchronizationStatusNot(
 			java.util.List<SessionStatus> statuses, SynchronizationStatus synchronizationStatus);
+
+	/**
+	 * 3.14.0: how many sessions EXPORT_SESSIONS would send; the condition is the one of the find above.
+	 * NOLOCK: a run keeps its rows locked to its end, and the heartbeat must not wait for it; written as text, not as parameters, so that
+	 * SQL Server may use a filtered index.
+	 */
+	@Query(value = "SELECT COUNT(*) FROM cashier_session WITH (NOLOCK) WHERE status = 'TERMINATED'"
+			+ " AND synchronization_status <> 'TOTALLY_SYNCHED'", nativeQuery = true)
+	@QueryHints(@QueryHint(name = "javax.persistence.query.timeout", value = "5000"))
+	long countWaitingForErp();
 }
 

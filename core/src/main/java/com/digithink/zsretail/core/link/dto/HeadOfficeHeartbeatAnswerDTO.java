@@ -101,6 +101,13 @@ public class HeadOfficeHeartbeatAnswerDTO extends HeadOfficePingDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private StoreSettings companyInfo;
 
+	/**
+	 * 3.14.0: only from a head office with storejobs.enabled=true: the last change STORE_JOBS, of any store, and the mark of what it knows
+	 * of this store's ERP jobs. Absent: the store tells none and counts nothing; an older store ignores it.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private StoreSettings storeJobs;
+
 	/** 3.12.0 (ZEN): only to a store that reports its sellers owned by the head office; absent from an older head office. */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Sellers sellers;

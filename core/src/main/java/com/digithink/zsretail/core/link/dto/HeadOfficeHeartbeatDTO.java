@@ -73,6 +73,58 @@ public class HeadOfficeHeartbeatDTO {
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private StoreSettings companyInfo;
 
+	/**
+	 * 3.14.0: the ERP jobs of this store (docs/modules/store-jobs.md), once the head office asked for them: the jobs only when it does not
+	 * know them as they are, the documents waiting each time. An older head office ignores it.
+	 */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private StoreJobs storeJobs;
+
+	/** 3.14.0: the memory of the store's Tomcat now, with each heartbeat. An older head office ignores it. */
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private Memory memory;
+
+	/** The memory the application works in (the Java heap: what -Xmx limits), in MB. */
+	@Data
+	@NoArgsConstructor
+	@AllArgsConstructor
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class Memory {
+		private long usedMb;
+		/** Null: no limit known. */
+		private Long maxMb;
+	}
+
+	/** The values are the jobs' (StoreJobOrder): on or off and schedule. Without a mark: the documents waiting alone. */
+	@Data
+	@lombok.EqualsAndHashCode(callSuper = true)
+	@lombok.ToString(callSuper = true)
+	@NoArgsConstructor
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class StoreJobs extends StoreSettings {
+		/** False: the store has no ERP, and no job. */
+		private Boolean erp;
+		/** False: erp.sync.enabled is not true in the store's file: no job runs by itself, on or not. */
+		private Boolean schedulerOn;
+		/** Job to its last run; without the ones that never ran. */
+		private Map<String, JobRun> runs;
+		/** Export to the documents it would send now; not part of the mark. */
+		private Map<String, Long> waiting;
+	}
+
+	/** The last run of a job: its end (the store's clock, to the second) and its status (SUCCESS, "WARNING: ...", "ERROR: ..."). */
+	@Data
+	@NoArgsConstructor
+	@AllArgsConstructor
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class JobRun {
+		private String at;
+		private String status;
+	}
+
 	/** docs/modules/sellers.md, "What a store tells". */
 	@Data
 	@NoArgsConstructor
@@ -255,7 +307,7 @@ public class HeadOfficeHeartbeatDTO {
 
 	/** As sent before 3.10.0. */
 	public HeadOfficeHeartbeatDTO(String appVersion, Map<String, String> ownership, List<String> salesUpstreams) {
-		this(appVersion, ownership, salesUpstreams, null, null, null, null, null, null, null);
+		this(appVersion, ownership, salesUpstreams, null, null, null, null, null, null, null, null, null);
 	}
 
 	/** The version only, as sent before task 3.6. */

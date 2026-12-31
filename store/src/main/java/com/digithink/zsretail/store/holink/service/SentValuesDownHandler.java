@@ -32,8 +32,8 @@ import lombok.NoArgsConstructor;
 
 /**
  * Values the head office sends and the store may change again: the settings ({@link StoreSettingsDownHandler}, 3.12.0) and the
- * company information ({@link CompanyInfoDownHandler}, 3.13.0). What they share: what the heartbeat's answer announced, the
- * revision handled kept with each code (hol_down_record: handled once, so nothing received again takes back what the store changed
+ * company information ({@link CompanyInfoDownHandler}, 3.13.0), its ERP jobs ({@link StoreJobsDownHandler}, 3.14.0). What they
+ * share: what the heartbeat's answer announced, the revision handled kept with each code (hol_down_record: handled once, so nothing received again takes back what the store changed
  * since), and what the store tells of them. A refused revision is not tried again until the head office changes it or sends it again.
  */
 public abstract class SentValuesDownHandler implements DownHandler {
@@ -82,6 +82,16 @@ public abstract class SentValuesDownHandler implements DownHandler {
 
 	/** What the store has now, by code, as it is told to the head office. */
 	abstract Map<String, String> values();
+
+	/** What the store tells, before what became of the values received and the mark; 3.14.0: a domain may add to it. */
+	HeadOfficeHeartbeatDTO.StoreSettings describe() {
+		return new HeadOfficeHeartbeatDTO.StoreSettings(null, values(), null, null);
+	}
+
+	/** The last answer heard had this domain's part: the head office sends values and wants to know the store's. */
+	boolean asked() {
+		return announced != null;
+	}
 
 	/** This domain's part of a heartbeat answer; null: the head office sends none, or is older. */
 	public void announced(HeadOfficeHeartbeatAnswerDTO.StoreSettings answer) {
@@ -240,7 +250,9 @@ public abstract class SentValuesDownHandler implements DownHandler {
 			}
 		}
 		refused.putAll(failed);
-		HeadOfficeHeartbeatDTO.StoreSettings report = new HeadOfficeHeartbeatDTO.StoreSettings(null, values(), received, refused);
+		HeadOfficeHeartbeatDTO.StoreSettings report = describe();
+		report.setReceived(received);
+		report.setRefused(refused);
 		report.setMark(CompanyField.mark(write(report)));
 		return report;
 	}

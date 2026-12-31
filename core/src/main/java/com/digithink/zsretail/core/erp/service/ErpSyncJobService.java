@@ -14,6 +14,7 @@ import com.digithink.zsretail.core.erp.repository.ErpSyncJobRepository;
 import com.digithink.zsretail.core.erp.util.JobSchedule;
 import com.digithink.zsretail.core.eventlog.service.AdminEvents;
 import com.digithink.zsretail.core.repository._BaseRepository;
+import com.digithink.zsretail.core.service.PromotionService;
 import com.digithink.zsretail.core.service._BaseService;
 
 import lombok.RequiredArgsConstructor;
@@ -77,25 +78,45 @@ public class ErpSyncJobService extends _BaseService<ErpSyncJob, Long> {
 	@Transactional
 	public Optional<ErpSyncJob> change(Long jobId, String description, String cronExpression, Boolean enabled) {
 		return locked(jobId).map(job -> {
-			boolean wasOn = isOn(job);
-			String before = job.getCronExpression();
 			if (description != null) {
 				job.setDescription(description);
 			}
-			if (cronExpression != null) {
-				job.setCronExpression(cronExpression);
-			}
-			if (enabled != null) {
-				job.setEnabled(enabled);
-			}
-			if (cronExpression != null || enabled != null) {
-				job.setNextRunAt(nextRun(job, LocalDateTime.now()));
-			}
-			ErpSyncJob saved = saved(job, currentUserProvider.getCurrentUserName());
-			events.erpJobSwitched(job.getJobType(), wasOn, isOn(job), false);
-			events.erpJobPlanned(job.getJobType(), before, job.getCronExpression(), false);
-			return saved;
+			return changed(job, cronExpression, enabled, currentUserProvider.getCurrentUserName(), false);
 		});
+	}
+
+	/**
+	 * The same change, sent by the head office: its event says so. False when the job already has these values: nothing is written, its
+	 * next run stays. Empty when there is no such job.
+	 */
+	@Transactional
+	public Optional<Boolean> changeByHeadOffice(Long jobId, String cronExpression, Boolean enabled) {
+		return locked(jobId).map(job -> {
+			if ((cronExpression == null || JobSchedule.same(job.getCronExpression(), cronExpression))
+					&& (enabled == null || enabled == isOn(job))) {
+				return false;
+			}
+			changed(job, cronExpression, enabled, PromotionService.HEAD_OFFICE_USER, true);
+			return true;
+		});
+	}
+
+	private ErpSyncJob changed(ErpSyncJob job, String cronExpression, Boolean enabled, String user, boolean byHeadOffice) {
+		boolean wasOn = isOn(job);
+		String before = job.getCronExpression();
+		if (cronExpression != null) {
+			job.setCronExpression(cronExpression);
+		}
+		if (enabled != null) {
+			job.setEnabled(enabled);
+		}
+		if (cronExpression != null || enabled != null) {
+			job.setNextRunAt(nextRun(job, LocalDateTime.now()));
+		}
+		ErpSyncJob saved = saved(job, user);
+		events.erpJobSwitched(job.getJobType(), wasOn, isOn(job), byHeadOffice);
+		events.erpJobPlanned(job.getJobType(), before, job.getCronExpression(), byHeadOffice);
+		return saved;
 	}
 
 	/** The row locked until the transaction ends, then read again: the request may have loaded the job before the run. */

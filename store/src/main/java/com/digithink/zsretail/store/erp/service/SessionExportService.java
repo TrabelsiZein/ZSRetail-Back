@@ -81,6 +81,11 @@ private final PaymentHeaderRepository paymentHeaderRepository;
 		return ErpSyncJobType.EXPORT_SESSIONS;
 	}
 
+	@Override
+	public long waiting() {
+		return cashierSessionRepository.countWaitingForErp();
+	}
+
 	/** Through the proxy, in the same transaction the export method had when the runner called it. */
 	@Override
 	@Transactional

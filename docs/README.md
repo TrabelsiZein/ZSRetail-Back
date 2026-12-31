@@ -70,7 +70,9 @@ addresses) ·
 `store-company-info` (3.13.0: the company name, the logo, the matricule fiscal, the bank... of the stores sent by the head office, hidden
 without `companyinfo.enabled=true` there) ·
 `store-users` (3.13.0: the users and the roles of the stores managed from the headoffice, hidden without `user.enabled=true` there,
-`ownership.users=HEAD_OFFICE` at a store: the rules, the first password, a switch-off with an open session, the API, the states)
+`ownership.users=HEAD_OFFICE` at a store: the rules, the first password, a switch-off with an open session, the API, the states) ·
+`store-jobs` (3.14.0, in progress: the ERP jobs of the stores seen and changed from the headoffice; built: what a store tells, the orders it
+applies or refuses, the documents waiting)
 
 ## Specs and plans
 

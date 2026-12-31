@@ -21,6 +21,8 @@ public final class JobSchedule {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(JobSchedule.class);
 
+	/** erp_sync_job.cron_expression. */
+	private static final int MAX_LENGTH = 64;
 	private static final Pattern NUMBER = Pattern.compile("\\d+");
 	private static final Pattern STEP = Pattern.compile("\\*/(\\d+)");
 	private static final String[] DAYS = { "dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi" };
@@ -46,6 +48,19 @@ public final class JobSchedule {
 		} catch (IllegalArgumentException e) {
 			LOGGER.error("ERP job: invalid schedule '{}', next run in 10 minutes ({})", cron, e.getMessage());
 			return reference.plusMinutes(10);
+		}
+	}
+
+	/** Whether a job can be given this schedule: it fits its column, can be read, and comes one day ("30 February" never does). */
+	public static boolean valid(String cron) {
+		if (cron == null || cron.trim().isEmpty() || cron.length() > MAX_LENGTH) {
+			return false;
+		}
+		try {
+			new CronSequenceGenerator(cron).next(new Date());
+			return true;
+		} catch (IllegalArgumentException e) {
+			return false;
 		}
 	}
 

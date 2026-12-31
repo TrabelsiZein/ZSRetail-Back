@@ -13,4 +13,10 @@ public interface ErpExportJob {
 
 	/** One run of the export. */
 	void export();
+
+	/**
+	 * 3.14.0: how many documents a run would send now, told to the head office with each heartbeat (every 3 minutes): one count, which
+	 * never waits for the run in progress.
+	 */
+	long waiting();
 }

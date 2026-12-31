@@ -1698,13 +1698,10 @@ public class ZZDataInitializer {
 				"Sync deletions from ERP Log (Sales Price, Sales Discount)", false);
 		createErpJob("0 0 0 1 1 *", ErpSyncJobType.EXPORT_TICKETS,
 				"Template job for exporting tickets (disabled by default)", false);
-		// 3.1.1: a connector posting tickets whole exports no return or session yet: those two seeded disabled (3.6.0:
-		// ParaFendri can post returns and closings, both still seeded disabled: switched on by hand once BC is ready)
-		boolean documentExports = !applicationModeService.isWholeTicketExport();
-		createErpJob("0 0 * * * *", ErpSyncJobType.EXPORT_RETURNS, "Export returns to ERP (runs every 1 hour)",
-				documentExports);
-		createErpJob("0 0 * * * *", ErpSyncJobType.EXPORT_SESSIONS, "Export sessions to ERP (runs every 1 hour)",
-				documentExports);
+		// 3.14.0: no export starts by itself on a new database, whatever the connector (the returns and the sessions did, but for a
+		// connector posting tickets whole): an administrator turns each one on
+		createErpJob("0 0 * * * *", ErpSyncJobType.EXPORT_RETURNS, "Export returns to ERP (runs every 1 hour)", false);
+		createErpJob("0 0 * * * *", ErpSyncJobType.EXPORT_SESSIONS, "Export sessions to ERP (runs every 1 hour)", false);
 	}
 
 	/**

@@ -11,15 +11,23 @@ First topic: the ERP jobs of the stores managed from the headoffice.
 ### Enhancements
 - **A change of an ERP job is in the events**: turned on or off, or its schedule changed, before and after (`ERP_JOB_CHANGED`, "Tâche ERP modifiée",
   Notable), one event for each value that really changes. Never the runs. Needs `eventlog.enabled`, as every event.
+- **A store tells its ERP jobs to its headoffice and applies the changes sent from there** (`docs/modules/store-jobs.md`; the headoffice's side comes
+  with the next steps: until then nothing is told). On or off, schedule, last run, with the heartbeat and only when something changed; the documents
+  waiting for each export every time. A change from the headoffice is the store's own locked change, its event says "par le headoffice"; one that
+  cannot be applied is refused with its reason; the same one twice changes nothing. The store's page still changes a job: the last change wins.
+- The heartbeat has the memory of the store's Tomcat (used and maximum, MB), to be shown on the Stores page.
 
 ### Fixes
 - **A change of an ERP job made while it runs is kept.** The scheduler and "Run now" wrote the whole job read before the run at its end: a job turned
   off, or planned again, during its run came back as it was.
 - **A job turned off while the jobs before it run does not run any more in the same pass**: each job is read again just before its turn.
 - A job that is off has no next run any more after a "Run now".
+- **A new store database starts no export by itself**: the exports of the returns and of the sessions were on at the first start (EMTOP, Happyness).
+  Every job is off now; an administrator turns each one on. The databases that exist keep theirs.
 
 ### DB script
 - `db/3.14.0/update.sql`: the version check (3.13.1 / 3.14.0), an empty `release-notes` section and `APP_VERSION` 3.14.0.
+  Section `erp-waiting`: the filtered index `ix_sales_header_erp_waiting` (the tickets waiting for the ERP).
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Build

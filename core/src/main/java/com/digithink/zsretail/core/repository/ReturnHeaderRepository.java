@@ -4,6 +4,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import javax.persistence.QueryHint;
+
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -28,6 +31,16 @@ public interface ReturnHeaderRepository extends _BaseRepository<ReturnHeader, Lo
 	// Query methods for synchronization
 	List<ReturnHeader> findByStatusAndSynchronizationStatusNot(TransactionStatus status,
 			SynchronizationStatus synchronizationStatus);
+
+	/**
+	 * 3.14.0: how many returns EXPORT_RETURNS would send; the condition is the one of the find above.
+	 * NOLOCK: a run keeps its rows locked to its end, and the heartbeat must not wait for it; written as text, not as parameters, so that
+	 * SQL Server may use a filtered index.
+	 */
+	@Query(value = "SELECT COUNT(*) FROM return_header WITH (NOLOCK) WHERE status = 'COMPLETED'"
+			+ " AND synchronization_status <> 'TOTALLY_SYNCHED'", nativeQuery = true)
+	@QueryHints(@QueryHint(name = "javax.persistence.query.timeout", value = "5000"))
+	long countWaitingForErp();
 
 	/** 3.1.0, day journal: the returns made in [from, to), in time order. */
 	List<ReturnHeader> findByReturnDateGreaterThanEqualAndReturnDateLessThanOrderByReturnDateAsc(LocalDateTime from,

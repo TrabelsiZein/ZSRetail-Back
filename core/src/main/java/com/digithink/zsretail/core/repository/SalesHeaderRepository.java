@@ -5,6 +5,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
+import javax.persistence.QueryHint;
+
+import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -71,6 +74,16 @@ public interface SalesHeaderRepository extends _BaseRepository<SalesHeader, Long
 	List<SalesHeader> findBySalesDateBetweenAndStatus(LocalDateTime startDate, LocalDateTime endDate, TransactionStatus status);
 	
 	List<SalesHeader> findByStatusAndSynchronizationStatusNot(TransactionStatus status, SynchronizationStatus synchronizationStatus);
+
+	/**
+	 * 3.14.0: how many tickets EXPORT_TICKETS would send (ix_sales_header_erp_waiting, db/3.14.0); the condition is the one of the find above.
+	 * NOLOCK: a run keeps its rows locked to its end, and the heartbeat must not wait for it; written as text, not as parameters, so that
+	 * SQL Server may use a filtered index.
+	 */
+	@Query(value = "SELECT COUNT(*) FROM sales_header WITH (NOLOCK) WHERE status = 'COMPLETED'"
+			+ " AND synchronization_status <> 'TOTALLY_SYNCHED'", nativeQuery = true)
+	@QueryHints(@QueryHint(name = "javax.persistence.query.timeout", value = "5000"))
+	long countWaitingForErp();
 
 	/**
 	 * 3.1.0, day journal: the finished tickets (status not in excluded) whose salesDate is in [from, to), as the sales
