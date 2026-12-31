@@ -5,6 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
 import java.security.PublicKey;
 import java.security.spec.X509EncodedKeySpec;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -17,6 +18,8 @@ import javax.annotation.PostConstruct;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,6 +37,9 @@ import lombok.RequiredArgsConstructor;
  *
  * What a license says is read from its signed file ({@link LicenseFile}), at the upload and afterwards: the columns of
  * license_record are for the screen and the history, changing them in the database changes nothing.
+ *
+ * 3.13.1: a license of the old format is taken until {@link LicenseFile#OLD_FORMAT_END}. It is compared with {@link OldMachineId} alone: what the
+ * hardware says, or does not say, counts for nothing in it.
  */
 @Service
 @RequiredArgsConstructor
@@ -44,8 +50,11 @@ public class LicenseService {
 
     private final LicenseRecordRepository licenseRepo;
     private final MachineFingerprintService machineFingerprintService;
+    private final OldMachineId oldMachineId;
 
     private PublicKey publicKey;
+    /** What day it is; the tests have their own. */
+    private Clock clock = Clock.systemDefaultZone();
 
     /** The last stored file checked and what came out: every request asks for the status, one signature check per file is enough. */
     private volatile Checked lastChecked;
@@ -81,12 +90,25 @@ public class LicenseService {
     // ─── Status ──────────────────────────────────────────────────────────────
 
     public LicenseStatus getStatus() {
-        return licenseRepo.findByCurrentLicenseTrue().map(this::statusOf).orElse(LicenseStatus.MISSING);
+        LicenseStatus status = licenseRepo.findByCurrentLicenseTrue().map(this::statusOf).orElse(LicenseStatus.MISSING);
+        if (status.isBlocking() && !isOldFormatOver()) oldMachineId.say();
+        return status;
+    }
+
+    /** Looked at once at the start, before anybody asks: the old ID is read then, and is in the log when there is no valid license. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void lookAtStart() {
+        try {
+            getStatus();
+        } catch (RuntimeException e) {
+            log.warn("License: not looked at during the start, the first request will: {}", e.getMessage());
+        }
     }
 
     private LicenseStatus statusOf(LicenseRecord current) {
         Checked checked = check(current.getRawJson());
         if (checked.refused != null) return checked.refused;
+        if (checked.file.isOld()) return statusOfOld(checked.file);
         // An ID read here that is not this one is read again in the background: a Windows that answered badly once stops nobody for the day
         machineFingerprintService.licenceIs(checked.file.getInstallationId());
         switch (machineFingerprintService.getState()) {
@@ -99,10 +121,28 @@ public class LicenseService {
                 // Windows did not answer yet: that says nothing against this license, it goes on until the ID is read
                 break;
         }
-        long daysLeft = daysLeft(checked.file);
+        return statusOfEnd(checked.file);
+    }
+
+    private LicenseStatus statusOfOld(LicenseFile file) {
+        // Never its ID: it is not one of the hardware, which would be read again every minute for nothing
+        machineFingerprintService.licenceIs(null);
+        if (isOldFormatOver()) return LicenseStatus.OLD_FORMAT;
+        String machine = oldMachineId.get();
+        // Not read yet: that says nothing against this license, it goes on until the ID is read
+        if (machine != null && !machine.equalsIgnoreCase(file.getInstallationId())) return LicenseStatus.OTHER_MACHINE;
+        return statusOfEnd(file);
+    }
+
+    private LicenseStatus statusOfEnd(LicenseFile file) {
+        long daysLeft = daysLeft(file);
         if (daysLeft < 0)  return LicenseStatus.EXPIRED;
         if (daysLeft <= WARNING_DAYS) return LicenseStatus.WARNING;
         return LicenseStatus.VALID;
+    }
+
+    private boolean isOldFormatOver() {
+        return LocalDate.now(clock).isAfter(LicenseFile.OLD_FORMAT_END);
     }
 
     /** Negative without a license, or with one refused for another reason than its date. */
@@ -113,8 +153,14 @@ public class LicenseService {
         return status.isBlocking() && status != LicenseStatus.EXPIRED ? -1L : daysLeft(check(current.getRawJson()).file);
     }
 
-    private static long daysLeft(LicenseFile file) {
-        return ChronoUnit.DAYS.between(LocalDate.now(), file.getExpiresAt());
+    private long daysLeft(LicenseFile file) {
+        return ChronoUnit.DAYS.between(LocalDate.now(clock), file.getExpiresAt());
+    }
+
+    /** The end to show: the column says what the file said, for the current license of the old format it is its end here. */
+    public LocalDate getEnd(LicenseRecord license) {
+        LicenseFile file = license.isCurrentLicense() ? check(license.getRawJson()).file : null;
+        return file != null && file.isOld() ? file.getExpiresAt() : license.getExpiresAt();
     }
 
     private Checked check(String text) {
@@ -131,16 +177,9 @@ public class LicenseService {
         return now;
     }
 
-    /** A license in place that cannot be read: the old format and the application without its key say so, anything else is a changed file. */
+    /** A license in place that cannot be read: the application without its key says so, anything else is a changed file. */
     private static LicenseStatus refusedStatus(Refusal refusal) {
-        switch (refusal) {
-            case LICENSE_OLD_FORMAT:
-                return LicenseStatus.OLD_FORMAT;
-            case LICENSE_KEY_MISSING:
-                return LicenseStatus.KEY_MISSING;
-            default:
-                return LicenseStatus.BAD_SIGNATURE;
-        }
+        return refusal == Refusal.LICENSE_KEY_MISSING ? LicenseStatus.KEY_MISSING : LicenseStatus.BAD_SIGNATURE;
     }
 
     private LicenseFile read(String text) {
@@ -170,16 +209,10 @@ public class LicenseService {
     @Transactional
     public LicenseRecord uploadLicense(String licenseJson) {
         LicenseFile file = read(licenseJson);
-        switch (machineFingerprintService.readNow()) {
-            case NOT_READ:
-                throw new Refused(Refusal.LICENSE_MACHINE_NOT_READ);
-            case UNUSABLE:
-                throw new Refused(Refusal.LICENSE_MACHINE_UNUSABLE);
-            default:
-                break;
-        }
-        if (!isThisMachine(file)) {
-            throw new Refused(Refusal.LICENSE_OTHER_MACHINE);
+        if (file.isOld()) {
+            checkOldMachine(file);
+        } else {
+            checkMachine(file);
         }
         if (daysLeft(file) < 0) {
             throw new Refused(Refusal.LICENSE_EXPIRED);
@@ -204,6 +237,33 @@ public class LicenseService {
         log.info("License uploaded: company='{}', installationId='{}', expires={}, by={}",
                 file.getCompany(), mask(file.getInstallationId()), file.getExpiresAt(), uploadedBy);
         return saved;
+    }
+
+    private void checkMachine(LicenseFile file) {
+        switch (machineFingerprintService.readNow()) {
+            case NOT_READ:
+                throw new Refused(Refusal.LICENSE_MACHINE_NOT_READ);
+            case UNUSABLE:
+                throw new Refused(Refusal.LICENSE_MACHINE_UNUSABLE);
+            default:
+                break;
+        }
+        if (!isThisMachine(file)) {
+            throw new Refused(Refusal.LICENSE_OTHER_MACHINE);
+        }
+    }
+
+    private void checkOldMachine(LicenseFile file) {
+        if (isOldFormatOver()) {
+            throw new Refused(Refusal.LICENSE_OLD_FORMAT);
+        }
+        String machine = oldMachineId.readNow();
+        if (machine == null) {
+            throw new Refused(Refusal.LICENSE_MACHINE_NOT_READ);
+        }
+        if (!machine.equalsIgnoreCase(file.getInstallationId())) {
+            throw new Refused(Refusal.LICENSE_OTHER_MACHINE);
+        }
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────

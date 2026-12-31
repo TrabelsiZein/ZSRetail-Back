@@ -55,7 +55,7 @@ import com.digithink.zsretail.core.service.LicenseFile.Refusal;
 import com.digithink.zsretail.core.service.LicenseFile.Refused;
 import com.digithink.zsretail.core.service.MachineFingerprintService.State;
 
-/** 3.13.0: a licence works on one machine, each refusal says its reason, a machine not read yet stops nobody. Keys of the test's own. */
+/** 3.13.0: a licence works on one machine, each refusal says its reason, a machine not read yet stops nobody. Keys of the test's own. The old format: OldLicenseTest. */
 class LicenseServiceTest {
 
 	private static final MachineId HERE = MachineId.of(List.of("4C4C4544-0051-4810-8032-B4C04F515A33"), List.of("None"), List.of("S4EVNX0N812345"));
@@ -93,7 +93,7 @@ class LicenseServiceTest {
 		});
 		machine = mock(MachineFingerprintService.class);
 		machineIs(State.READ, HERE);
-		service = new LicenseService(repository, machine);
+		service = new LicenseService(repository, machine, mock(OldMachineId.class));
 		ReflectionTestUtils.setField(service, "publicKey", ours.getPublic());
 		api = new LicenseAPI(service, machine);
 	}
@@ -105,7 +105,7 @@ class LicenseServiceTest {
 		when(machine.getInstallationId()).thenReturn(id == null ? null : id.getValue());
 	}
 
-	private static String signed(String data, PrivateKey key) {
+	static String signed(String data, PrivateKey key) {
 		try {
 			Signature signature = Signature.getInstance("SHA256withRSA");
 			signature.initSign(key);
@@ -165,7 +165,6 @@ class LicenseServiceTest {
 		service.uploadLicense(licence(HERE.getValue(), 300));
 		assertEquals(Refusal.LICENSE_OTHER_MACHINE, refused(licence(ELSEWHERE, 300)));
 		assertEquals(Refusal.LICENSE_EXPIRED, refused(licence(HERE.getValue(), -1)));
-		assertEquals(Refusal.LICENSE_OLD_FORMAT, refused(signed(data("", HERE.getValue(), LocalDate.now().plusDays(300)), ours.getPrivate())));
 		assertEquals(Refusal.LICENSE_BAD_SIGNATURE, refused(signed(data("\"version\":2,", HERE.getValue(), LocalDate.now().plusDays(300)), theirs.getPrivate())));
 		// Each field is signed, the version too
 		String good = licence(HERE.getValue(), 300);
@@ -186,11 +185,8 @@ class LicenseServiceTest {
 	}
 
 	@Test
-	@DisplayName("The stored licence: its signed file counts, not the columns; an old one after the upgrade says that a new one is needed")
+	@DisplayName("The stored licence: its signed file counts, not the columns")
 	void storedLicence() {
-		stored(signed(data("", HERE.getValue(), LocalDate.now().plusDays(300)), ours.getPrivate()));
-		assertEquals(LicenseStatus.OLD_FORMAT, service.getStatus());
-		assertEquals(-1, service.getDaysUntilExpiry());
 		stored(licence(ELSEWHERE, 300)); // a database copied from another PC, its columns changed by hand
 		assertEquals(LicenseStatus.OTHER_MACHINE, service.getStatus());
 		stored(licence(ELSEWHERE, 300).replace(ELSEWHERE, HERE.getValue()));
@@ -241,7 +237,7 @@ class LicenseServiceTest {
 		stored(licence(HERE.getValue(), 300));
 		assertEquals(LicenseStatus.VALID, service.getStatus());
 		LicenseRecordRepository repository = (LicenseRecordRepository) ReflectionTestUtils.getField(service, "licenseRepo");
-		LicenseService withoutKey = new LicenseService(repository, machine);
+		LicenseService withoutKey = new LicenseService(repository, machine, mock(OldMachineId.class));
 		assertEquals(LicenseStatus.KEY_MISSING, withoutKey.getStatus());
 		assertEquals(-1, withoutKey.getDaysUntilExpiry());
 		assertTrue(LicenseStatus.KEY_MISSING.isBlocking());
@@ -332,11 +328,11 @@ class LicenseServiceTest {
 	}
 
 	/** What the last run of the generator wrote on the screen. */
-	private static String said(Path folder) throws Exception {
+	static String said(Path folder) throws Exception {
 		return new String(Files.readAllBytes(folder.resolve("out.txt")), StandardCharsets.UTF_8);
 	}
 
-	private static int generate(Path folder, String... args) throws Exception {
+	static int generate(Path folder, String... args) throws Exception {
 		List<String> command = new ArrayList<>(Arrays.asList(Paths.get(System.getProperty("java.home"), "bin", "java").toString(),
 				Paths.get("..", "LicenseGenerator", "LicenseGenerator.java").toAbsolutePath().normalize().toString()));
 		command.addAll(Arrays.asList(args));

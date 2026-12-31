@@ -27,7 +27,17 @@ file **on one physical machine only**: the one whose ID is written in it.
 - One run per machine. The name has the company, so a run does not write over another customer's file; the 8 characters tell the PCs of one customer apart; the
   same machine again ends with `-2`, `-3`. No file is ever written over.
 - It refuses an ID that does not have 64 characters and a date already passed.
-- **An ID copied from a version before 3.13.0 is worth nothing now**: it looks the same, the licence would be refused ("made for another machine").
+- **An ID copied from a version before 3.13.0 is worth nothing for this command**: it looks the same, the licence would be refused ("made for another machine").
+
+### The old format, until 2027-02-28 (3.13.1)
+
+For a machine that cannot have its new licence yet, or whose Licence page shows no ID (Windows does not give the hardware values):
+```
+java LicenseGenerator.java "<company>" "<OLD installationId>" "<expiresAt>" --old
+```
+- **The ID is the old one**: the Licence page of 3.12.0 or before, or the log of 3.13.1 without a valid licence, line "Old machine ID". Never the one the page of 3.13 shows.
+- An end after 2027-02-28 is cut to that day: the application takes no old licence after it. After that day `--old` is refused.
+- PCs installed from one disk image have the same old ID: one such licence works on all of them.
 
 ## The register of the licences made
 
@@ -60,7 +70,7 @@ A new licence is needed when the motherboard is changed, and when the system dis
 ```
 
 - `signature`: SHA256withRSA (PKCS#1 v1.5) of the compact JSON of `data`, in UTF-8, its keys **in this order**; standard base 64.
-- `version` 2 since 3.13.0. A file without it is refused ("old format"), whatever its end date.
+- `version` 2 since 3.13.0. A file without it is of the old format: taken until 2027-02-28 on the machine of the old ID (3.13.1), then refused, whatever its end date.
 - Private key: PKCS#8 PEM. Public key: X.509 PEM.
 
 ## What the application checks

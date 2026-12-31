@@ -67,11 +67,15 @@ public class LicenseAPI {
             dto.setCompany(current.getCompanyName());
             dto.setInstallationId(current.getInstallationId());
             dto.setIssuedAt(current.getIssuedAt());
-            dto.setExpiresAt(current.getExpiresAt());
+            dto.setExpiresAt(licenseService.getEnd(current));
             dto.setUploadedAt(current.getUploadedAt() != null ? current.getUploadedAt().toString() : null);
             dto.setUploadedBy(current.getUploadedBy());
         }
-        dto.setHistory(history.stream().map(LicenseHistoryDTO::from).collect(Collectors.toList()));
+        dto.setHistory(history.stream().map(r -> {
+            LicenseHistoryDTO row = LicenseHistoryDTO.from(r);
+            row.setExpiresAt(licenseService.getEnd(r)); // the same date as above for the current one
+            return row;
+        }).collect(Collectors.toList()));
         return ResponseEntity.ok(dto);
     }
 

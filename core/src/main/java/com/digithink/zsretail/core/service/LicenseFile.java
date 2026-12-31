@@ -22,14 +22,18 @@ import lombok.RequiredArgsConstructor;
  * { "data": { "version": 2, "company": "...", "installationId": "64 characters", "issuedAt": "2026-12-29", "expiresAt": "2027-12-31" },
  *   "signature": "base 64, SHA256withRSA of the compact JSON of data" }
  * </pre>
- * Version 1 had no version: its installationId was made of Windows values, the same on every PC cloned from one disk. It is refused.
+ * The old format had no version: its installationId was made of Windows values ({@link OldMachineId}), the same on every PC cloned from one
+ * disk. 3.13.0 refused it; 3.13.1 takes it until {@link #OLD_FORMAT_END}, the time to give each machine its new licence.
  */
 @Getter
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class LicenseFile {
 
-	/** The version of the file this application reads, the only one. */
+	/** The version of the files made today. */
 	public static final int VERSION = 2;
+
+	/** The last day of the licences of the old format, whatever end they say. The same date is in LicenseGenerator. */
+	public static final LocalDate OLD_FORMAT_END = LocalDate.of(2027, 2, 28);
 
 	/**
 	 * Its own, never the one of the application: the signature is checked on the compact JSON this one writes, and a setting of the
@@ -42,6 +46,7 @@ public final class LicenseFile {
 		/** Not a licence file, or one of a version made after this application. */
 		LICENSE_FILE_INVALID("This file is not a licence file this version can read."),
 		LICENSE_BAD_SIGNATURE("The licence's signature is not valid: the file was changed, or was not made by ZS Retail."),
+		/** After {@link LicenseFile#OLD_FORMAT_END}. */
 		LICENSE_OLD_FORMAT("This licence has the old format: a new licence is needed."),
 		LICENSE_OTHER_MACHINE("This licence was made for another machine."),
 		LICENSE_EXPIRED("This licence has expired."),
@@ -72,7 +77,10 @@ public final class LicenseFile {
 	private final String company;
 	private final String installationId;
 	private final LocalDate issuedAt;
+	/** Of an old format, {@link #OLD_FORMAT_END} at the latest. */
 	private final LocalDate expiresAt;
+	/** The old format: its installationId is the one of {@link OldMachineId}. */
+	private final boolean old;
 
 	/** The signature first: of a file that was changed, nothing is believed, its version neither. */
 	static LicenseFile read(String text, PublicKey key) {
@@ -91,16 +99,16 @@ public final class LicenseFile {
 		if (!signed(data, signature, key)) {
 			throw new Refused(Refusal.LICENSE_BAD_SIGNATURE);
 		}
-		if (!data.has("version")) {
-			throw new Refused(Refusal.LICENSE_OLD_FORMAT);
-		}
+		boolean old = !data.has("version");
 		String company = data.path("company").asText();
 		String installationId = data.path("installationId").asText();
-		if (data.path("version").asInt() != VERSION || company.isBlank() || installationId.isBlank()) {
+		if (!old && data.path("version").asInt() != VERSION || company.isBlank() || installationId.isBlank()) {
 			throw new Refused(Refusal.LICENSE_FILE_INVALID);
 		}
 		try {
-			return new LicenseFile(company, installationId, LocalDate.parse(data.path("issuedAt").asText()), LocalDate.parse(data.path("expiresAt").asText()));
+			LocalDate expiresAt = LocalDate.parse(data.path("expiresAt").asText());
+			return new LicenseFile(company, installationId, LocalDate.parse(data.path("issuedAt").asText()),
+					old && expiresAt.isAfter(OLD_FORMAT_END) ? OLD_FORMAT_END : expiresAt, old);
 		} catch (DateTimeException e) {
 			throw new Refused(Refusal.LICENSE_FILE_INVALID);
 		}

@@ -336,6 +336,7 @@ same machine have the same ID: the same file, uploaded in each.
 **When a new one is needed**
 - A new installation.
 - **The update of an installation from any version before 3.13.0**: the ID is made another way, the licence in place is refused ("Ancien format"), even with years left.
+  **With 3.13.1 it goes on until 2027-02-28**, or its own end when that comes first (read it: some end on 2027-01-01). Every machine needs its new licence before that day.
 - Another PC, another motherboard, or another system disk on a PC whose Licence page says that the disk is used.
 - Not for the updates after 3.13.0: the ID does not change any more.
 
@@ -353,6 +354,8 @@ same machine have the same ID: the same file, uploaded in each.
 - *"Clé de vérification absente"*: the WAR was built without the licence's public key; the licence is not at fault. Install a WAR built on the PC of the deliveries
   (the build now refuses to make a WAR without the key).
 - *"Ce PC ne donne ni UUID..."*: no licence can be made for that PC. Another PC, or the manufacturer's tool that writes the serials in its BIOS.
+- *No ID at all, and a licence is needed now* (3.13.1, until 2027-02-28): the log has a line "Old machine ID" with 64 characters; send them, the licence is made with `--old`
+  and uploaded on the same page, which goes on saying that the hardware is not read.
 - *Before giving ZS Retail a virtual machine*: its host must give each copy its own UUID.
 
 ## Upgrade from 3.12.0 to 3.13.0: the steps in order
@@ -384,6 +387,17 @@ the tickets received meanwhile show the promotion's code only. A store of 3.12.0
 "Regrouper les variantes dans l'écran de caisse" from the headoffice only once the stores are updated: a store of 3.12.0 does not know this setting
 and refuses it.
 
+## Upgrade from 3.13.0 to 3.13.1 (the licences of before)
+
+Why and what: `CHANGELOG.md`, 3.13.1; `modules/licensing.md`, "The old format". In any order between the headoffice and its stores.
+1. Stop the application, back up the database.
+2. **The script before the WAR**: `db/3.13.1/update.sql`, the same command as above. It ends with "3.13.1: APP_VERSION is 3.13.1.".
+3. The 3.13.1 WAR of the installation's type. **The front is the one of 3.13.0**, unchanged. Start.
+4. The Licence page: "Valide" with an end on 2027-02-28 at the latest for a licence of before; a licence of version 2 as it was.
+
+**An installation at 3.11.0 or 3.12.0 goes straight to 3.13.1**: the scripts of the table below in order, then only the 3.13.1 WAR and the 3.13.0 front. The steps of
+"Upgrade from 3.12.0 to 3.13.0" above apply, but step 5: a licence of before still valid stays.
+
 ### From an older version: the scripts to run
 
 Read `SELECT version FROM APP_VERSION` first, never the version one remembers. Then run each script of the row, **in this order, none left out**
@@ -391,23 +405,24 @@ Read `SELECT version FROM APP_VERSION` first, never the version one remembers. T
 
 | The database is at | Scripts to run, in this order |
 |---|---|
-| 3.6.0 | 3.7.0, 3.8.0, 3.9.0, 3.9.1, 3.10.0, 3.11.0, 3.12.0, 3.13.0 |
-| 3.7.0 | 3.8.0, 3.9.0, 3.9.1, 3.10.0, 3.11.0, 3.12.0, 3.13.0 |
-| 3.8.0 | 3.9.0, 3.9.1, 3.10.0, 3.11.0, 3.12.0, 3.13.0 |
-| 3.9.0 | 3.9.1, 3.10.0, 3.11.0, 3.12.0, 3.13.0 |
-| 3.9.1 | 3.10.0, 3.11.0, 3.12.0, 3.13.0 |
-| 3.10.0 | 3.11.0, 3.12.0, 3.13.0 |
-| 3.11.0 | 3.12.0, 3.13.0 |
-| 3.12.0 | 3.13.0 |
-| 3.13.0, before 2026-12-29 or before the users of the stores from the headoffice | 3.13.0 again, **before the WAR** (the French release notes completed; the tables of the company information of the stores at a headoffice; the tables and the columns of the users of the stores); its licence is refused too |
+| 3.6.0 | 3.7.0, 3.8.0, 3.9.0, 3.9.1, 3.10.0, 3.11.0, 3.12.0, 3.13.0, 3.13.1 |
+| 3.7.0 | 3.8.0, 3.9.0, 3.9.1, 3.10.0, 3.11.0, 3.12.0, 3.13.0, 3.13.1 |
+| 3.8.0 | 3.9.0, 3.9.1, 3.10.0, 3.11.0, 3.12.0, 3.13.0, 3.13.1 |
+| 3.9.0 | 3.9.1, 3.10.0, 3.11.0, 3.12.0, 3.13.0, 3.13.1 |
+| 3.9.1 | 3.10.0, 3.11.0, 3.12.0, 3.13.0, 3.13.1 |
+| 3.10.0 | 3.11.0, 3.12.0, 3.13.0, 3.13.1 |
+| 3.11.0 | 3.12.0, 3.13.0, 3.13.1 |
+| 3.12.0 | 3.13.0, 3.13.1 |
+| 3.13.0 | 3.13.1 |
+| 3.13.0, before 2026-12-29 or before the users of the stores from the headoffice | 3.13.0 again, then 3.13.1, **before the WAR** (the French release notes completed; the tables of the company information of the stores at a headoffice; the tables and the columns of the users of the stores) |
 
-- One backup before the first script, the application stopped until the last one. Only the 3.13.0 WAR and front are installed, not those
+- One backup before the first script, the application stopped until the last one. Only the 3.13.1 WAR and the 3.13.0 front are installed, not those
   of the versions in between.
 - A script refuses a database that is not at the version before its own: it stops and changes nothing. Do not go on with the next one.
 - **A database that received a script before its version was closed runs that script again first**, while `APP_VERSION` is still that
   version: the next script does not see what is missing, and afterwards the older one is refused. Two known cases: ZEN's package 3.7.0 of
   2026-12-09 (run 3.7.0 again, then 3.8.0...), and any database with an early 3.12.0 (run 3.12.0 again, then 3.13.0).
-- Read "Before deployment" in `CHANGELOG.md` for **each version passed**, not 3.13.0's only: that is where the lines of the outside file and
+- Read "Before deployment" in `CHANGELOG.md` for **each version passed**, not 3.13.1's only: that is where the lines of the outside file and
   what the users notice are. From before 3.12.0, "Upgrade from 3.11.0 to 3.12.0" above applies too: everybody signs in again, some prices change,
   and a POS page not reloaded is refused.
 

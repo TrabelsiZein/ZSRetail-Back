@@ -4,6 +4,30 @@ One section per product version, newest first. Every commit that changes behavio
 its line here, under the version of its branch. The screens are in `ZSRetail-Front/CHANGELOG.md`. The French notes shown
 in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql` from this file when a version is closed.
 
+## 3.13.1 — in progress (branch `release/3.13.1`, opened from tag `v3.13.0` on 2026-12-31)
+
+A hotfix of the licence for ZEN. The front is the one of 3.13.0, unchanged. A licence of version 2 (ParaFendri) works exactly as in 3.13.0.
+
+### Before deployment (a database at 3.13.0)
+An older database: the table of scripts of `docs/deploy-note.md` (from 3.11.0: 3.12.0, 3.13.0, 3.13.1), and "Before deployment" of each version passed.
+1. **A backup, then the script before the WAR** on each installation: `db/3.13.1/update.sql` (sqlcmd `-I -f 65001 -b`; in SSMS open it as UTF-8). It stops, changing
+   nothing, while `APP_VERSION` is not 3.13.0 or 3.13.1. It may run again. It changes no table: the release note and the version only.
+2. The 3.13.1 WAR of the installation's type, with the front of 3.13.0. No configuration key.
+3. **A machine that has its licence of before needs no new one until 2027-02-28**, unless that licence ends sooner: **read its end first**. Licences ending on
+   2027-01-01 were made: such a machine stops on 2027-01-02 and needs another file (`LicenseGenerator --old`, or version 2).
+4. **Every machine needs its licence of version 2 before 2027-02-28**: the day after, the old ones are refused and the application stops.
+
+### Fixes
+- **A licence of the old format (without `version`) is taken until 2027-02-28 included**, in place and at the upload: `LicenseFile.OLD_FORMAT_END`, one constant,
+  no key. It is compared with the ID of before (`OldMachineId`: the rules of 3.11.0), never with the hardware's: it works also where Windows gives no hardware
+  value (`NOT_READ`, `UNUSABLE`), as on ZEN's headoffice server. Its end is its own or 2027-02-28, the earlier: status, days left, date of the Licence
+  page. The old ID not read: a licence in place goes on, an upload is refused (`LICENSE_MACHINE_NOT_READ`). After that day: `OLD_FORMAT`, stopped.
+- **Without a valid licence, one INFO line in the log gives the whole old ID** ("Old machine ID"), from the start on: a licence can be made for a machine without a hardware ID.
+- **LicenseGenerator**: a fourth argument `--old` makes the old format, its end cut to 2027-02-28. Without it nothing changes.
+
+### DB script
+- `db/3.13.1/update.sql`: the version check, the release note, the version.
+
 ## 3.13.0 — closed 2026-12-27, completed 2026-12-29 (branch `release/3.13.0`, tag `v3.13.0`, opened from tag `v3.12.0` on 2026-12-26)
 
 ### What 3.13.0 brings, by topic

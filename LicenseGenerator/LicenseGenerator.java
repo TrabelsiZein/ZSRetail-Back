@@ -5,7 +5,7 @@
  * Requires: Java 11+, private_key.pem in the same folder.
  *
  * Usage:
- *   java LicenseGenerator.java <company> <installationId> <expiresAt>
+ *   java LicenseGenerator.java <company> <installationId> <expiresAt> [--old]
  *
  * Examples:
  *   java LicenseGenerator.java "ABC Store" "A1B2C3...F9" "2027-03-25"
@@ -17,6 +17,9 @@
  *
  * 3.13.0: the licence has a version (2), and the installationId is the one the Licence page of 3.13.0 or later shows.
  * An ID copied from an older version is not the ID of the machine any more.
+ *
+ * 3.13.1, --old: the old format, for a machine whose Licence page shows no ID. Its installationId is the OLD one: the Licence page of 3.12.0
+ * or before, or the log of 3.13.1 ("Old machine ID"). Taken by the application until 2027-02-28: a later end is cut to that day.
  *
  * The register: licences-given.tsv, in this folder, one line per licence made (date, ID, end, company, file). Never committed
  * (.gitignore): it names the customers and their machines. An ID already given to ANOTHER company is said in a WARNING and the
@@ -43,13 +46,17 @@ public class LicenseGenerator {
     /** The version of the licence file: LicenseFile.VERSION of the application. */
     private static final int VERSION = 2;
 
+    /** The last day of the old format: LicenseFile.OLD_FORMAT_END of the application. */
+    private static final LocalDate OLD_FORMAT_END = LocalDate.of(2027, 2, 28);
+
     /** The licences made here: date, ID, end, company and file, separated by a tab. Local, never committed. */
     private static final Path REGISTER = Path.of("licences-given.tsv");
 
     public static void main(String[] args) throws Exception {
         if (args.length < 3) {
-            System.err.println("Usage: java LicenseGenerator.java <company> <installationId> <expiresAt>");
+            System.err.println("Usage: java LicenseGenerator.java <company> <installationId> <expiresAt> [--old]");
             System.err.println("  expiresAt format: YYYY-MM-DD");
+            System.err.println("  --old: the old format, with the OLD ID of the machine, until " + OLD_FORMAT_END + " at the latest");
             System.err.println("");
             System.err.println("Examples:");
             System.err.println("  java LicenseGenerator.java \"ABC Store\" \"A1B2C3...F9\" \"2027-03-25\"");
@@ -61,6 +68,7 @@ public class LicenseGenerator {
         String installationId = args[1].trim().toUpperCase();
         String expiresAt = args[2];
         String issuedAt  = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE);
+        boolean old      = args.length > 3 && args[3].equals("--old");
 
         if (company.isBlank()) {
             refuse("the company is empty.");
@@ -72,6 +80,13 @@ public class LicenseGenerator {
         // Validate date format
         if (LocalDate.parse(expiresAt).isBefore(LocalDate.now())) { // parse throws if invalid
             refuse(expiresAt + " is already passed, the application would refuse this licence.");
+        }
+        if (old && LocalDate.now().isAfter(OLD_FORMAT_END)) {
+            refuse("the old format is not taken any more since " + OLD_FORMAT_END + ".");
+        }
+        if (old && LocalDate.parse(expiresAt).isAfter(OLD_FORMAT_END)) {
+            System.out.println("The old format ends on " + OLD_FORMAT_END + ": " + expiresAt + " is cut to that day.");
+            expiresAt = OLD_FORMAT_END.toString();
         }
 
         // Load private key
@@ -93,7 +108,7 @@ public class LicenseGenerator {
 
         // Build data JSON (compact, deterministic key order for reliable signing)
         String dataJson = "{"
-            + "\"version\":" + VERSION + ","
+            + (old ? "" : "\"version\":" + VERSION + ",")
             + "\"company\":\"" + escape(company) + "\","
             + "\"installationId\":\"" + escape(installationId) + "\","
             + "\"issuedAt\":\"" + issuedAt + "\","
@@ -123,6 +138,9 @@ public class LicenseGenerator {
         System.out.println("✅ License generated successfully!");
         System.out.println("   Company  : " + company);
         System.out.println("   Installation ID : " + installationId);
+        if (old) {
+            System.out.println("   Format   : OLD, the ID must be the old one of the machine");
+        }
         System.out.println("   Issued   : " + issuedAt);
         System.out.println("   Expires  : " + expiresAt);
         System.out.println("   Output   : " + outputPath.toAbsolutePath());

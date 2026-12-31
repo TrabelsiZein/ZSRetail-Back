@@ -1,7 +1,7 @@
 # On-prem licensing
 
 A signed file, checked by the back end without internet, that works on **one physical machine**. Rewritten in 3.13.0: the ID of the machine is
-its hardware's, the licences of before are refused.
+its hardware's. The licences of before are taken until **2027-02-28** (3.13.1, "The old format" below), then refused.
 
 ## The rule
 
@@ -51,7 +51,7 @@ refused. `MachineIdTest.neverChanges`. The lists were completed on 2026-12-29, b
   "signature": "<base 64, SHA256withRSA of the compact JSON of data>" }
 ```
 
-Every field of `data` is signed, `version` too. A file without `version` is of the old format: refused, no compatibility. The signature is checked
+Every field of `data` is signed, `version` too. A file without `version` is of the old format (below). The signature is checked
 first: nothing is believed of a changed file. It is checked on the compact JSON written by a mapper of `LicenseFile`'s own, never the application's: no setting of
 Jackson (an indentation, another version) can make the licences in place changed files.
 
@@ -63,6 +63,26 @@ Jackson (an indentation, another version) can make the licences in place changed
 
 **The signed file counts, not the columns of `license_record`** (`raw_json` holds it): it is checked again at the start; a date or an ID changed in the
 database changes nothing.
+
+## The old format, until 2027-02-28 (3.13.1)
+
+3.13.0 refused it at once: 34 stores to change in one day, and a server whose Windows gives no hardware value could have no licence at all. A file without
+`version`, its signature valid, is taken **until 2027-02-28 included** (`LicenseFile.OLD_FORMAT_END`, a constant: no configuration key; the same date in `LicenseGenerator`).
+
+- **Its machine is the old ID** (`OldMachineId`): `SHA-256("<MachineGuid>|<serial of the system volume>")`, spaces out, upper case; the serial from `vol`, or from
+  `Win32_LogicalDisk` when `vol` writes none. The rules are those of 3.11.0, letter for letter: never change them. The hardware ID counts for nothing in it, read or not.
+- **Read only when it is needed**: an old licence in place or uploaded, or no valid licence. In the background (no request waits), 20 seconds per command, kept once read.
+  A failed read is never another ID: tried again after 1 minute, then twice as long each time, 10 minutes at most; the licence in place goes on, an upload waits for the
+  read and is refused with `LICENSE_MACHINE_NOT_READ`. Until the first read ends (under a second) an old licence of another machine passes.
+- **Its end** is its own or 2027-02-28, the earlier: for the status, the days left, the 14 days of `WARNING` (from 2027-02-14) and the date of the Licence page. The column
+  `expires_at` of a licence uploaded before keeps what the file says. The day after 2027-02-28: `OLD_FORMAT`, stopped.
+- **Without a valid licence, one INFO line per start gives the whole old ID**: "No valid licence. Old machine ID, ...". The page never shows it: the ID of the page is the
+  hardware's. This is how a machine without a hardware ID gets a licence (`LicenseGenerator --old`).
+- `MachineFingerprintService.licenceIs` is told null: with an old ID the hardware would be read again every minute for nothing.
+- With an old licence valid and the hardware not read, the page is green and still says in red that the ID is not known: that is true, and a version 2 cannot be made there.
+- PCs installed from one disk image have the same old ID: until that day one old licence works on all of them, as before 3.13.0.
+
+**After 2027-02-28**: delete `OldMachineId`, `LicenseFile.isOld` and `--old`. A machine whose Windows gives no hardware value needs its answer before that day.
 
 ## Statuses and refusals
 
@@ -78,11 +98,11 @@ place together, or neither.
 | Code | When |
 |---|---|
 | `LICENSE_OTHER_MACHINE` | made for another machine |
-| `LICENSE_OLD_FORMAT` | a licence of before 3.13.0 |
+| `LICENSE_OLD_FORMAT` | a licence of before 3.13.0, after 2027-02-28 |
 | `LICENSE_EXPIRED` | its end is passed (until 3.12.0 such a file was taken, and replaced the good one) |
 | `LICENSE_BAD_SIGNATURE` | changed, or not made by us |
 | `LICENSE_FILE_INVALID` | not a licence, or of a version this application does not know |
-| `LICENSE_MACHINE_NOT_READ` | Windows does not give the hardware values now: again in a minute |
+| `LICENSE_MACHINE_NOT_READ` | Windows does not give the hardware values now (or, for an old licence, the values of the old ID): again in a minute |
 | `LICENSE_MACHINE_UNUSABLE` | this PC can have no ID |
 | `LICENSE_KEY_MISSING` | the WAR was built without the public key |
 
@@ -104,7 +124,7 @@ place together, or neither.
 `LicenseGenerator/` (developer side, never delivered; it needs `private_key.pem`, never committed): `LicenseGenerator/LICENSE_LOGIC.md`.
 
 ```
-java LicenseGenerator.java "<company>" "<installationId>" "<expiresAt>"
+java LicenseGenerator.java "<company>" "<installationId>" "<expiresAt>" [--old]
 ```
 
 It writes `license-<company>-<first 8 characters of the ID>.json` and never writes over a file. When a licence is needed, and when to upload it:
@@ -125,5 +145,5 @@ start that read a wrong ID (corrected by the reads of every minute) makes a new 
 ## Tests
 
 `MachineIdTest`, `MachineFingerprintServiceTest` (with the real reading of the PC that runs it; `readAgain`, `otherMachine`, `diskNotFound`, `startLimit`),
-`LicenseServiceTest` (keys of its own; the generator run for real, with its register; `keyMissing`, `readAgain`), `SignInKeyTest.machineNotRead`. Front:
+`LicenseServiceTest` (keys of its own; the generator run for real, with its register; `keyMissing`, `readAgain`), `OldLicenseTest` and `OldMachineIdTest` (the old format), `SignInKeyTest.machineNotRead`. Front:
 `tools/license-check.mjs`.

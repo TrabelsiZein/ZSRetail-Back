@@ -12,7 +12,7 @@ public enum LicenseStatus {
     EXPIRED,
     /** 3.13.0: made for another machine than this one. */
     OTHER_MACHINE,
-    /** 3.13.0: a license of before the ID of the hardware: a new one is needed. */
+    /** A license of before the ID of the hardware, after the last day it is taken (LicenseFile.OLD_FORMAT_END): a new one is needed. */
     OLD_FORMAT,
     /** 3.13.0: its content is not the one that was signed, or was signed by somebody else. */
     BAD_SIGNATURE,
