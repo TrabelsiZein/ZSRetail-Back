@@ -235,6 +235,76 @@ class ParafendriSalesOrderMapperTest {
 		assertEquals(expectedOrder, json(mapper.salesOrder(ticket, "C-GREMDA", "PV-GREMDA", null)).toString(), "no list: no error");
 	}
 
+	private final ParafendriMapper b2c = new ParafendriMapper(java.util.Arrays.asList(" ARAMEX ", "GLOVO", ""));
+
+	/** The tests' ticket paid so: a method's code, its N° titre, and again. */
+	private static ErpTicketDTO paid(String... codesAndNumbers) {
+		ErpTicketDTO ticket = ParafendriTickets.ticket();
+		for (int i = 0; i < codesAndNumbers.length; i += 2) {
+			com.digithink.zsretail.erp.api.dto.ErpTicketPaymentDTO payment = new com.digithink.zsretail.erp.api.dto.ErpTicketPaymentDTO();
+			payment.setPaymentMethodExternalId(codesAndNumbers[i]);
+			payment.setTitleNumber(codesAndNumbers[i + 1]);
+			ticket.getPayments().add(payment);
+		}
+		return ticket;
+	}
+
+	/** The body with these payments must be the sample plus this number (null: not in the body) and b2c true. */
+	private void assertB2c(String number, List<String> expectedWarnings, String... codesAndNumbers) throws Exception {
+		com.fasterxml.jackson.databind.node.ObjectNode expected = (com.fasterxml.jackson.databind.node.ObjectNode) new ObjectMapper()
+				.readTree(sample("salesOrder-request.json"));
+		if (number != null) {
+			expected.put(ParafendriSalesOrder.EXTERNAL_DOCUMENT_NO, number);
+		}
+		expected.put(ParafendriSalesOrder.B2C, true);
+		List<String> warnings = new ArrayList<>();
+		String body = new ObjectMapper().writeValueAsString(b2c.salesOrder(paid(codesAndNumbers), "C-GREMDA", "PV-GREMDA", warnings));
+		JSONAssert.assertEquals(expected.toString(), body, true);
+		assertEquals(expectedWarnings, warnings);
+	}
+
+	@Test
+	@DisplayName("3.13.1: no B2C payment class, or no payment with one: exactly the body of before, no warning")
+	void notB2c() throws Exception {
+		List<String> warnings = new ArrayList<>();
+		String before = sample("salesOrder-request.json");
+		JSONAssert.assertEquals(before, new ObjectMapper().writeValueAsString(
+				mapper.salesOrder(paid("ARAMEX", "AWB-1"), "C-GREMDA", "PV-GREMDA", warnings)), true);
+		JSONAssert.assertEquals(before, new ObjectMapper().writeValueAsString(
+				b2c.salesOrder(paid("ESP", null, "CHQ", "1234567", null, "X", " ", "Y"), "C-GREMDA", "PV-GREMDA", warnings)), true);
+		assertEquals(Collections.emptyList(), warnings);
+	}
+
+	@Test
+	@DisplayName("3.13.1: a B2C payment: b2c true and its N° titre, trimmed; the code whatever its case; beside another payment")
+	void b2cPayment() throws Exception {
+		assertB2c("AWB-1", Collections.emptyList(), "ARAMEX", " AWB-1 ");
+		assertB2c("G-7", Collections.emptyList(), "ESP", null, "CHQ", "1234567", "glovo", "G-7");
+	}
+
+	@Test
+	@DisplayName("3.13.1: a N° titre of 35 characters is sent; of 36, or missing: left out with a warning, b2c still true")
+	void b2cNumberLeftOut() throws Exception {
+		String number35 = "12345678901234567890123456789012345";
+		assertB2c(number35, Collections.emptyList(), "ARAMEX", number35);
+		assertB2c(null, Collections.singletonList(ParafendriSalesOrder.EXTERNAL_DOCUMENT_NO + " not sent: the N° titre "
+				+ number35 + "6 of ticket PV-GREMDA251031001 has 36 characters, Business Central takes 35; the ticket is sent"
+				+ " without it"), "ARAMEX", number35 + "6");
+		for (String none : new String[] { null, " " }) {
+			assertB2c(null, Collections.singletonList(ParafendriSalesOrder.EXTERNAL_DOCUMENT_NO + " not sent: the ARAMEX"
+					+ " payment of ticket PV-GREMDA251031001 has no N° titre; the ticket is sent without it"), "ARAMEX", none);
+		}
+		b2c.salesOrder(paid("ARAMEX", null, "GLOVO", null), "C-GREMDA", "PV-GREMDA", null); // no list: no error
+	}
+
+	@Test
+	@DisplayName("3.13.1: two B2C payments: the first recorded gives the number, one warning naming the ticket")
+	void twoB2cPayments() throws Exception {
+		assertB2c("G-7", Collections.singletonList("ticket PV-GREMDA251031001 has 2 B2C payments: "
+				+ ParafendriSalesOrder.EXTERNAL_DOCUMENT_NO + " is the N° titre of the first recorded (GLOVO)"), "GLOVO", "G-7",
+				"ARAMEX", "AWB-1");
+	}
+
 	private static com.fasterxml.jackson.databind.JsonNode json(Object body) {
 		return new ObjectMapper().valueToTree(body);
 	}

@@ -59,16 +59,17 @@ class ParafendriTicketExportTest {
 		connector = connector(() -> "PV-GREMDA");
 	}
 
-	private ParafendriConnector connector(java.util.function.Supplier<String> location) {
+	private ParafendriConnector connector(java.util.function.Supplier<String> location, String... b2cPaymentClasses) {
 		ParafendriProperties properties = new ParafendriProperties();
 		properties.setBaseUrl("http://bc.test:7048/BC280");
 		properties.setCompanyId(ParafendriConnectorTest.COMPANY_ID);
 		properties.setUsername("user");
 		properties.setPassword("secret");
+		properties.setB2cPaymentClasses(java.util.Arrays.asList(b2cPaymentClasses));
 		RestTemplate template = ParafendriConfig.restTemplate(properties);
 		server = MockRestServiceServer.bindTo(template).build();
 		return new ParafendriConnector(new ParafendriRestClient(template, properties),
-				ParafendriConnectorTest.location(location));
+				ParafendriConnectorTest.location(location), properties);
 	}
 
 	private static String sample(String name) throws IOException {
@@ -123,6 +124,37 @@ class ParafendriTicketExportTest {
 		assertEquals(java.util.Collections.singletonList("promotionNo not sent: the code PROMO-DE-FIN-D-ANNEE-2026 has 25"
 				+ " characters, Business Central takes 20; the tickets and returns are sent without it"),
 				result.getWarnings());
+	}
+
+	@Test
+	@DisplayName("3.13.1: the key names the payment's method: the two B2C fields in the header posted, the warnings in the"
+			+ " result; the ticket always goes")
+	void b2cPayment() throws IOException {
+		connector = connector(() -> "PV-GREMDA", "ARAMEX", "GLOVO");
+		com.digithink.zsretail.erp.api.dto.ErpTicketPaymentDTO payment = new com.digithink.zsretail.erp.api.dto.ErpTicketPaymentDTO();
+		payment.setPaymentMethodExternalId("ARAMEX");
+		payment.setTitleNumber("AWB-1");
+		ErpTicketDTO ticket = ParafendriTickets.ticket();
+		ticket.getPayments().add(payment);
+		server.expect(requestTo(LOOKUP)).andRespond(withSuccess(NONE, MediaType.APPLICATION_JSON));
+		server.expect(requestTo(CUSTOMER)).andRespond(withSuccess(CUSTOMER_ROW, MediaType.APPLICATION_JSON));
+		server.expect(requestTo(SALES_ORDERS)).andExpect(method(HttpMethod.POST))
+				.andExpect(jsonPath("$." + ParafendriSalesOrder.EXTERNAL_DOCUMENT_NO).value("AWB-1"))
+				.andExpect(jsonPath("$." + ParafendriSalesOrder.B2C).value(true))
+				.andRespond(withSuccess(sample("salesOrder-answer.json"), MediaType.APPLICATION_JSON));
+		server.expect(requestTo(LOOKUP)).andRespond(withSuccess(NONE, MediaType.APPLICATION_JSON));
+		server.expect(requestTo(SALES_ORDERS)).andExpect(method(HttpMethod.POST))
+				.andExpect(jsonPath("$." + ParafendriSalesOrder.EXTERNAL_DOCUMENT_NO).doesNotExist())
+				.andExpect(jsonPath("$." + ParafendriSalesOrder.B2C).value(true))
+				.andRespond(withSuccess(sample("salesOrder-answer.json"), MediaType.APPLICATION_JSON));
+		ErpOperationResult result = connector.pushTicket(ticket);
+		assertTrue(result.isSuccess(), result.getMessage());
+		assertTrue(result.getWarnings().isEmpty());
+		payment.setTitleNumber(null);
+		ErpOperationResult without = connector.pushTicket(ticket);
+		server.verify();
+		assertTrue(without.isSuccess(), without.getMessage());
+		assertEquals(1, without.getWarnings().size());
 	}
 
 	@Test

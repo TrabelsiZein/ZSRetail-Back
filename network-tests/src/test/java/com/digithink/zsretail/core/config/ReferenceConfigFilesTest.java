@@ -113,6 +113,7 @@ class ReferenceConfigFilesTest {
 		String tables = "table service at the till: a head office never sells";
 		NOT_FOR_HEAD_OFFICE.put("pos.table-management.enabled", tables);
 		NOT_FOR_HEAD_OFFICE.put("pos.table-management.table-count", tables);
+		NOT_FOR_HEAD_OFFICE.put("erp.parafendri.b2c-payment-classes", "read when a ticket is sent: a head office never sells");
 		NOT_FOR_HEAD_OFFICE.put("sales.upstream", "a head office never sells: a non-empty value stops the startup");
 		String link = "the head office link is a store's: headoffice.url on a head office stops the startup";
 		for (String key : Arrays.asList("headoffice.url", "headoffice.api-key", "headoffice.heartbeat-interval-seconds",

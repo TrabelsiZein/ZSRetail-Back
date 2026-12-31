@@ -39,6 +39,11 @@ An older database: the table of scripts of `docs/deploy-note.md` (from 3.11.0: 3
   convention is created and when a promotion's code changes, in the store and at the headoffice (`PROMOTION_CODE_TOO_LONG`, `CONVENTION_TOO_LONG` with max 20). One
   that already has a longer code still works, and is edited and saved as long as its code stays. A store never refuses the headoffice's for it. No table changed.
 
+- **ParaFendri's B2C store: a ticket paid by Aramex or Glovo goes to Business Central marked B2C, with the N° titre of that payment**, in the header of
+  `salesOrders`. Only with `erp.parafendri.b2c-payment-classes`; empty, the body is the one of before. Two such payments: the first recorded. A N° titre missing or
+  longer than 35 characters is left out, the ticket still sent; one warning in both cases. Returns and closings: unchanged. The names of the two fields are
+  provisional (`ParafendriSalesOrder`). **Not in the delivery of 3.13.1 built on 2026-12-31.**
+
 ### Fixes
 - **A licence of the old format (without `version`) is taken until 2027-02-28 included**, in place and at the upload: `LicenseFile.OLD_FORMAT_END`, one constant,
   no key. It is compared with the ID of before (`OldMachineId`: the rules of 3.11.0), never with the hardware's: it works also where Windows gives no hardware
@@ -46,6 +51,10 @@ An older database: the table of scripts of `docs/deploy-note.md` (from 3.11.0: 3
   page. The old ID not read: a licence in place goes on, an upload is refused (`LICENSE_MACHINE_NOT_READ`). After that day: `OLD_FORMAT`, stopped.
 - **Without a valid licence, one INFO line in the log gives the whole old ID** ("Old machine ID"), from the start on: a licence can be made for a machine without a hardware ID.
 - **LicenseGenerator**: a fourth argument `--old` makes the old format, its end cut to 2027-02-28. Without it nothing changes.
+
+### Config
+- `erp.parafendri.b2c-payment-classes` (a ParaFendri store, empty by default): the codes of the B2C payment methods, comma separated. The startup line of the
+  connector names them. To fill only once Business Central has the two fields.
 
 ### DB script
 - `db/3.13.1/update.sql`: the version check, the release notes, the version. A database already at 3.13.1 runs it again only to show the note of the badges.

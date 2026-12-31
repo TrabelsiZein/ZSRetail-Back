@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpStatusCodeException;
 
@@ -29,6 +30,7 @@ import com.digithink.zsretail.connector.parafendri.dto.ParafendriShipAndInvoiceR
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriReceiveTransferRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriTransferOrderRow;
 import com.digithink.zsretail.connector.parafendri.config.ParafendriConfig;
+import com.digithink.zsretail.connector.parafendri.config.ParafendriProperties;
 import com.digithink.zsretail.connector.parafendri.mapper.ParafendriMapper;
 import com.digithink.zsretail.connector.parafendri.mapper.ParafendriTransferMapper;
 import com.digithink.zsretail.erp.api.ConditionalOnErpConnector;
@@ -104,13 +106,22 @@ public class ParafendriConnector implements ErpConnector {
 
 	private final ParafendriRestClient client;
 	private final ErpStoreLocation storeLocation;
-	private final ParafendriMapper mapper = new ParafendriMapper();
+	private final ParafendriMapper mapper;
 	/** Step 6: { location, customerNo } once read (customerNo(location)). */
 	private volatile String[] customerOfLocation;
 
+	/** No B2C payment class (the tests). */
 	public ParafendriConnector(ParafendriRestClient client, ErpStoreLocation storeLocation) {
+		this(client, storeLocation, new ParafendriProperties());
+	}
+
+	/** 3.13.1: with the settings, for the B2C payment classes. */
+	@Autowired
+	public ParafendriConnector(ParafendriRestClient client, ErpStoreLocation storeLocation,
+			ParafendriProperties properties) {
 		this.client = client;
 		this.storeLocation = storeLocation;
+		this.mapper = new ParafendriMapper(properties.getB2cPaymentClasses());
 	}
 
 	/**

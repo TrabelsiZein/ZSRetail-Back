@@ -2,6 +2,8 @@ package com.digithink.zsretail.connector.parafendri.config;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.Arrays;
+import java.util.stream.Collectors;
 
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.PropertyResolver;
@@ -58,11 +60,18 @@ public class ParafendriStartupCheck {
 		checkRange(env, "read-timeout-seconds", 1, Integer.MAX_VALUE);
 	}
 
-	/** The startup line: address, API and company (never a password). */
+	/** The startup line: address, API and company (never a password); 3.13.1: the B2C payment classes when there are some. */
 	public static String summary(PropertyResolver env) {
 		return "ERP connector " + ParafendriConnectorDescriptor.NAME + " (read only, GET): "
 				+ trimmed(env.getProperty(P + "base-url")) + ", API " + ParafendriProperties.API_PATH + ", company id "
-				+ trimmed(env.getProperty(P + "company-id"));
+				+ trimmed(env.getProperty(P + "company-id")) + b2cPaymentClasses(env);
+	}
+
+	/** 3.13.1: ", B2C payment classes ARAMEX, GLOVO", to see a mistyped code; nothing when the key is empty. */
+	private static String b2cPaymentClasses(PropertyResolver env) {
+		String codes = Arrays.stream(trimmed(env.getProperty(P + "b2c-payment-classes")).split(",")).map(String::trim)
+				.filter(code -> !code.isEmpty()).collect(Collectors.joining(", "));
+		return codes.isEmpty() ? "" : ", B2C payment classes " + codes;
 	}
 
 	/** http or https, a host, no query or fragment (the API path is added after it). */

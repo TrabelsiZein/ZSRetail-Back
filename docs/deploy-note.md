@@ -399,6 +399,14 @@ promotion on the whole ticket or a convention, and the returns of such tickets: 
 3. The 3.13.1 WAR of the installation's type and the 3.13.1 front (two texts about the badges; the front of 3.13.0 works too). Start.
 4. The Licence page: "Valide" with an end on 2027-02-28 at the latest for a licence of before; a licence of version 2 as it was.
 
+**ParaFendri's B2C store** (a build of 3.13.1 later than the delivery of 2026-12-31): `erp.parafendri.b2c-payment-classes` takes the codes of its payment methods
+Aramex and Glovo, as written in Moyens de paiement, comma separated.
+- **Fill it only once Business Central has the two B2C fields in the header of `salesOrders`** (its `$metadata`). Without them it refuses each ticket paid by Aramex
+  or Glovo: it stays in the store and is sent again at each run. After the start, read the codes in the line "ERP connector parafendri": a mistyped one is not an
+  error, its tickets just go without the two fields.
+- **Leave `ENABLE_PAYMENT_METHOD_CHANGE` off in this store** (Configuration générale, "Autoriser le changement du mode de paiement"; off by default): changed after
+  the ticket went, the payment method is right in the closing only, the order in Business Central keeps the B2C mark and the number of before.
+
 **An installation at 3.11.0 or 3.12.0 goes straight to 3.13.1**: the scripts of the table below in order, then only the 3.13.1 WAR and the 3.13.1 front. The steps of
 "Upgrade from 3.12.0 to 3.13.0" above apply, but step 5: a licence of before still valid stays.
 

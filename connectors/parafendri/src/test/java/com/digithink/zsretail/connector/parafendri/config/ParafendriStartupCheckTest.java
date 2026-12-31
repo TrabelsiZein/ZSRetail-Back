@@ -60,6 +60,29 @@ class ParafendriStartupCheckTest {
 	}
 
 	@Test
+	@DisplayName("3.13.1: the B2C payment classes at the end of the startup line; the key empty, the line of before")
+	void b2cPaymentClasses() {
+		String before = ParafendriStartupCheck.summary(with(null, null));
+		String key = "erp.parafendri.b2c-payment-classes";
+		assertEquals(before + ", B2C payment classes ARAMEX, GLOVO", ParafendriStartupCheck.summary(with(key, " ARAMEX ,GLOVO,")));
+		assertEquals(before, ParafendriStartupCheck.summary(with(key, " , ")));
+	}
+
+	@Test
+	@DisplayName("3.13.1: the key as Spring binds it: comma separated, trimmed; absent or empty: none")
+	void b2cPaymentClassesBound() {
+		String key = "erp.parafendri.b2c-payment-classes";
+		assertEquals(java.util.Arrays.asList("ARAMEX", "GLOVO"), bound(with(key, "ARAMEX, GLOVO")));
+		assertEquals(java.util.Collections.emptyList(), bound(with(key, "")));
+		assertEquals(java.util.Collections.emptyList(), bound(with(null, null)));
+	}
+
+	private static java.util.List<String> bound(MockEnvironment env) {
+		return org.springframework.boot.context.properties.bind.Binder.get(env)
+				.bind(ParafendriProperties.PREFIX, ParafendriProperties.class).get().getB2cPaymentClasses();
+	}
+
+	@Test
 	@DisplayName("Refused: a required key blank or absent, naming it")
 	void missing() {
 		for (String key : new String[] { "base-url", "company-id", "username", "password" }) {

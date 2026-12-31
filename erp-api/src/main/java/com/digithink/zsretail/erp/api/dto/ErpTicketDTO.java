@@ -22,6 +22,7 @@ public class ErpTicketDTO {
 	private BigDecimal totalAmount;
 	private String currency;
 	private List<ErpTicketLineDTO> lines = new ArrayList<>();
+	/** 3.13.1: its payments in the order they were recorded, for a ticket posted whole; empty for any other connector. */
 	private List<ErpTicketPaymentDTO> payments = new ArrayList<>();
 	
 	// Additional fields for ERP export

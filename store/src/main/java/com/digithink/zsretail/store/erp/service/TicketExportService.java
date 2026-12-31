@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,10 +31,12 @@ import com.digithink.zsretail.core.erp.service.ErpAmountConflict;
 import com.digithink.zsretail.core.erp.service.ErpCommunicationService;
 import com.digithink.zsretail.core.erp.service.ErpExportJob;
 import com.digithink.zsretail.core.erp.service.ErpSynchronizationManager;
+import com.digithink.zsretail.core.model.Payment;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
 import com.digithink.zsretail.core.model.enumeration.SynchronizationStatus;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
+import com.digithink.zsretail.core.repository.PaymentRepository;
 import com.digithink.zsretail.core.repository.SalesHeaderRepository;
 import com.digithink.zsretail.core.repository.SalesLineRepository;
 import com.digithink.zsretail.core.service.GeneralSetupService;
@@ -45,6 +48,7 @@ import com.digithink.zsretail.erp.api.dto.ErpInvoiceResult;
 import com.digithink.zsretail.erp.api.dto.ErpOperationResult;
 import com.digithink.zsretail.erp.api.dto.ErpTicketDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTicketLineDTO;
+import com.digithink.zsretail.erp.api.dto.ErpTicketPaymentDTO;
 
 import lombok.RequiredArgsConstructor;
 
@@ -72,6 +76,9 @@ public class TicketExportService implements ErpExportJob {
 	/** 3.13.1: the code of a ticket's convention (set by Spring, not final; null in unit tests: none). */
 	@Autowired(required = false)
 	private ConventionRepository conventionRepository;
+	/** 3.13.1: the payments of a ticket posted whole (set by Spring, not final; null in unit tests: none). */
+	@Autowired(required = false)
+	private PaymentRepository paymentRepository;
 
 	@Override
 	public ErpSyncJobType jobType() {
@@ -402,6 +409,7 @@ public class TicketExportService implements ErpExportJob {
 			return requestInvoice(ticket).countedAsError(true);
 		}
 		ErpTicketDTO sent = toErpTicketDTO(ticket);
+		sent.setPayments(payments(ticket));
 		ErpOperationResult result = synchronizationManager.pushTicket(sent);
 		keepWarnings(result, ErpSyncOperation.EXPORT_TICKET);
 		if (!result.isSuccess() || result.getExternalReference() == null) {
@@ -704,6 +712,26 @@ public class TicketExportService implements ErpExportJob {
 		return dto;
 	}
 
+	/**
+	 * 3.13.1: the payments of a ticket posted whole, in the order they were recorded: the method's code, the amount and the
+	 * N° titre. ParaFendri reads them for its B2C fields; ZEN does not.
+	 */
+	private List<ErpTicketPaymentDTO> payments(SalesHeader ticket) {
+		if (paymentRepository == null) {
+			return Collections.emptyList();
+		}
+		return paymentRepository.findBySalesHeader(ticket).stream()
+				.sorted(Comparator.comparing(Payment::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+				.map(payment -> {
+					ErpTicketPaymentDTO dto = new ErpTicketPaymentDTO();
+					dto.setPaymentMethodExternalId(
+							payment.getPaymentMethod() == null ? null : payment.getPaymentMethod().getCode());
+					dto.setAmount(payment.getTotalAmount() == null ? null : BigDecimal.valueOf(payment.getTotalAmount()));
+					dto.setTitleNumber(payment.getTitleNumber());
+					return dto;
+				}).toList();
+	}
+
 	/** 3.13.1: the code of the promotion on the whole ticket; null without one. */
 	static String promotionCode(SalesHeader ticket) {
 		return ticket.getPromotion() == null ? null : ticket.getPromotion().getCode();
@@ -720,6 +748,10 @@ public class TicketExportService implements ErpExportJob {
 
 	void setConventionRepository(ConventionRepository conventionRepository) {
 		this.conventionRepository = conventionRepository;
+	}
+
+	void setPaymentRepository(PaymentRepository paymentRepository) {
+		this.paymentRepository = paymentRepository;
 	}
 
 	/**

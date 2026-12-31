@@ -1,5 +1,8 @@
 package com.digithink.zsretail.connector.parafendri.config;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.DependsOn;
 import org.springframework.stereotype.Component;
@@ -40,6 +43,11 @@ public class ParafendriProperties {
 	private int connectTimeoutSeconds = 30;
 	/** Silence allowed while waiting for the data (not the length of the whole read), as EMTOP's. */
 	private int readTimeoutSeconds = 600;
+	/**
+	 * 3.13.1, a store only: the codes of the payment methods of a B2C sale (Aramex, Glovo), comma separated. A ticket paid
+	 * with one of them has the two B2C fields in its header (ParafendriMapper.salesOrder). Empty: never sent.
+	 */
+	private List<String> b2cPaymentClasses = new ArrayList<>();
 
 	/** base-url / api-path / (the companies of the API are listed there). */
 	public String apiAddress() {

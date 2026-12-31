@@ -179,6 +179,48 @@ class TicketExportWholeTicketTest {
 		assertEquals("null null", codesSent(service, 3));
 	}
 
+	@Test
+	@DisplayName("3.13.1: the payments of a ticket posted whole, in the order recorded: code, amount, N° titre; emtop gets none")
+	void payments() {
+		com.digithink.zsretail.core.repository.PaymentRepository payments = mock(
+				com.digithink.zsretail.core.repository.PaymentRepository.class);
+		when(payments.findBySalesHeader(ticket))
+				.thenReturn(Arrays.asList(payment(12L, "GLOVO", 22.0, "G-7"), payment(11L, "ARAMEX", 50.0, "AWB-1")));
+		when(manager.pushTicket(any())).thenReturn(ErpOperationResult.success("CV-000001"));
+		TicketExportService whole = service("parafendri");
+		whole.setPaymentRepository(payments);
+		whole.exportTicket(ticket);
+		ArgumentCaptor<ErpTicketDTO> sent = ArgumentCaptor.forClass(ErpTicketDTO.class);
+		verify(manager).pushTicket(sent.capture());
+		assertEquals("ARAMEX 50.0 AWB-1, GLOVO 22.0 G-7", sent.getValue().getPayments().stream()
+				.map(p -> p.getPaymentMethodExternalId() + " " + p.getAmount() + " " + p.getTitleNumber())
+				.collect(java.util.stream.Collectors.joining(", ")));
+
+		ticket.setErpNo(null);
+		ticket.setSynchronizationStatus(SynchronizationStatus.NOT_SYNCHED);
+		when(manager.pushTicketHeader(any())).thenReturn(ErpOperationResult.success("NAV-1"));
+		when(manager.pushTicketLine(any(), any(), any())).thenReturn(ErpOperationResult.success("NAV-1"));
+		when(manager.updateTicketStatus(anyString(), anyBoolean(), any(), any(), any()))
+				.thenReturn(ErpOperationResult.success("NAV-1"));
+		TicketExportService emtop = service("emtop");
+		emtop.setPaymentRepository(payments);
+		emtop.exportTicket(ticket);
+		ArgumentCaptor<ErpTicketDTO> header = ArgumentCaptor.forClass(ErpTicketDTO.class);
+		verify(manager).pushTicketHeader(header.capture());
+		assertTrue(header.getValue().getPayments().isEmpty());
+	}
+
+	private static com.digithink.zsretail.core.model.Payment payment(Long id, String code, double amount, String number) {
+		com.digithink.zsretail.core.model.PaymentMethod method = new com.digithink.zsretail.core.model.PaymentMethod();
+		method.setCode(code);
+		com.digithink.zsretail.core.model.Payment payment = new com.digithink.zsretail.core.model.Payment();
+		payment.setId(id);
+		payment.setPaymentMethod(method);
+		payment.setTotalAmount(amount);
+		payment.setTitleNumber(number);
+		return payment;
+	}
+
 	/** The ticket exported again: "<promotion> <convention>" of the times-th DTO given to the connector. */
 	private String codesSent(TicketExportService service, int times) {
 		ticket.setErpNo(null);

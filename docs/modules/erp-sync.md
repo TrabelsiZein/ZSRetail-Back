@@ -1076,6 +1076,7 @@ dependency on another connector:
     | line `lineDiscountPercent` | as EMTOP's (stored, else derived; a free line 100, its price kept) |
     | `promotionNo` | 3.13.1: the code of the promotion on the whole ticket (`SalesHeader.promotion`); **left out of the body without one** |
     | `conventionNo` | 3.13.1: the code of the ticket's convention (`SalesHeader.conventionId`), in the header only; left out without one |
+    | `externalDocumentNo`, `b2c` | 3.13.1, **provisional names** (`ParafendriSalesOrder`): the N° titre of the ticket's B2C payment, and true; both left out without such a payment (below) |
     | line `promotionNo` | the promotion's code, else "" |
     | line `amountIncludingVAT` | **computed by BC**, never sent (read-only, as the header's) |
 
@@ -1084,6 +1085,13 @@ dependency on another connector:
     as usual, with one warning per code and per run naming it (`ParafendriMapper.codeTooLong`). The same on a return. BC
     must have the two header fields (published on ParaFendri's BC on 2026-12-31): without them it refuses a body that
     carries one, so only the tickets with a promotion on the whole ticket or a convention.
+  - **The B2C store** (3.13.1, `ParafendriMapper.b2cFields`): `erp.parafendri.b2c-payment-classes` names the payment methods
+    of a B2C sale (Aramex, Glovo), compared trimmed and whatever their case. A ticket with such a payment sends the two B2C
+    fields. Several such payments: the first recorded, with a warning. A N° titre missing or longer than 35 characters
+    (`EXTERNAL_DOCUMENT_NO_MAX`) is left out, never cut, with a warning; the ticket is still marked B2C and sent. The key
+    empty (the default): the body of before. The payments reach the connector in `ErpTicketDTO.payments`, filled by
+    `TicketExportService` for a ticket posted whole (ZEN does not read them). Not on a return, nor in the closing. BC must
+    have the two fields before the key is filled; the payment method change: `docs/deploy-note.md`.
   - The communications log (since 3.6.0 one row per HTTP call, the lookup and the POST, the last with the message:
     "The communications log, one row per HTTP call" above): one row per ticket (`EXPORT_TICKET`): the body sent, Business Central's answer, the
     message with its number, `orderStatus` and the two totals ("ticket X posted as sales order N (orderStatus Entered,

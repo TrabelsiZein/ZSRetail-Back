@@ -5,6 +5,8 @@ import java.math.RoundingMode;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -13,6 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriBarcodeRow;
 import com.digithink.zsretail.connector.parafendri.dto.ParafendriClosing;
@@ -41,6 +44,7 @@ import com.digithink.zsretail.erp.api.dto.ErpReturnLineDTO;
 import com.digithink.zsretail.erp.api.dto.ErpSessionDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTicketDTO;
 import com.digithink.zsretail.erp.api.dto.ErpTicketLineDTO;
+import com.digithink.zsretail.erp.api.dto.ErpTicketPaymentDTO;
 
 /**
  * ParaFendri, step 2: the rows of the API to the Erp*DTO classes. The tree itemCategories, as ZEN's (same API family):
@@ -57,6 +61,25 @@ import com.digithink.zsretail.erp.api.dto.ErpTicketLineDTO;
  * items of stockPoints ({@link #items}). Step 4: the barcodes of barCodes ({@link #barcodes}).
  */
 public class ParafendriMapper {
+
+	/** 3.13.1: the codes of the B2C payment methods (erp.parafendri.b2c-payment-classes), as {@link #classKey}. */
+	private final Set<String> b2cPaymentClasses;
+
+	/** No B2C payment method. */
+	public ParafendriMapper() {
+		this(Collections.emptyList());
+	}
+
+	/** 3.13.1: with the codes of the B2C payment methods; blank ones are ignored. */
+	public ParafendriMapper(Collection<String> b2cPaymentClasses) {
+		this.b2cPaymentClasses = b2cPaymentClasses.stream().map(ParafendriMapper::classKey)
+				.filter(code -> !code.isEmpty()).collect(Collectors.toSet());
+	}
+
+	/** A payment method's code as it is compared: trimmed, whatever its case (as SQL Server compares the codes). */
+	private static String classKey(String code) {
+		return trimmed(code).toUpperCase(Locale.ROOT);
+	}
 
 	public static final String BLANK_CODE = "blank code";
 	public static final String FAMILY_WITHOUT_CATEGORY = "famille whose parent is not a catégorie";
@@ -489,6 +512,8 @@ public class ParafendriMapper {
 	 * 30). A longer code is left out, never cut (cut, it could be another promotion's), and never blocks the ticket.
 	 */
 	public static final int CODE_MAX = 20;
+	/** 3.13.1: the longest N° titre sent as the external document number (Business Central's Code[35]). */
+	public static final int EXTERNAL_DOCUMENT_NO_MAX = 35;
 	/**
 	 * The item code TicketExportService gives the tax stamp when the General Setup TAX_STAMP_ERP_ITEM_CODE is empty (the
 	 * local item's code, unknown to Business Central).
@@ -515,7 +540,8 @@ public class ParafendriMapper {
 	 * lineDiscountPercent (a free line: 100, its price kept, as EMTOP's); promotionNo the promotion's code, else "". A
 	 * missing amount or percentage is 0. warnings (may be null) gets what the run should say once.
 	 * 3.13.1: the header's promotionNo and conventionNo, left out of the body without one; a code longer than
-	 * {@link #CODE_MAX} is left out, header or line ("" on a line), warned once ({@link #sentCode}).
+	 * {@link #CODE_MAX} is left out, header or line ("" on a line), warned once ({@link #sentCode}). The two B2C fields:
+	 * {@link #b2cFields}.
 	 */
 	public ParafendriSalesOrder salesOrder(ErpTicketDTO ticket, String customerNo, String locationCode,
 			List<String> warnings) {
@@ -540,6 +566,7 @@ public class ParafendriMapper {
 		order.setFenceNo(blankToNull(ticket.getCashierSessionId()));
 		order.setPromotionNo(sentCode("promotionNo", ticket.getPromotionCode(), warnings));
 		order.setConventionNo(sentCode("conventionNo", ticket.getConventionCode(), warnings));
+		b2cFields(order, ticket, warnings);
 		// 3.6.0, step 3 part 4a: a ticket prepared for an invoice carries its name and fiscal registration (the order
 		// cannot be changed once in BC); else neither is sent
 		if (Boolean.TRUE.equals(ticket.getPosInvoice())) {
@@ -680,6 +707,46 @@ public class ParafendriMapper {
 	public static String codeTooLong(String field, String code) {
 		return field + " not sent: the code " + code + " has " + code.length() + " characters, Business Central takes "
 				+ CODE_MAX + "; the tickets and returns are sent without it";
+	}
+
+	/**
+	 * 3.13.1: a ticket with a payment whose method is one of erp.parafendri.b2c-payment-classes: b2c true, and the external
+	 * document number the N° titre of that payment. Several such payments: the first recorded, warned. A N° titre missing
+	 * or longer than {@link #EXTERNAL_DOCUMENT_NO_MAX} is left out (never cut), warned; b2c is still true. No such payment,
+	 * or the key empty: neither field, the body as before. warnings may be null.
+	 */
+	private void b2cFields(ParafendriSalesOrder order, ErpTicketDTO ticket, List<String> warnings) {
+		List<ErpTicketPaymentDTO> payments = ticket.getPayments().stream()
+				.filter(payment -> b2cPaymentClasses.contains(classKey(payment.getPaymentMethodExternalId())))
+				.collect(Collectors.toList());
+		if (payments.isEmpty()) {
+			return;
+		}
+		ErpTicketPaymentDTO first = payments.get(0);
+		String field = ParafendriSalesOrder.EXTERNAL_DOCUMENT_NO;
+		String method = trimmed(first.getPaymentMethodExternalId());
+		order.setB2c(true);
+		if (payments.size() > 1) {
+			warn(warnings, "ticket " + order.getTicketNo() + " has " + payments.size() + " B2C payments: " + field
+					+ " is the N° titre of the first recorded (" + method + ")");
+		}
+		String number = blankToNull(first.getTitleNumber());
+		if (number == null) {
+			warn(warnings, field + " not sent: the " + method + " payment of ticket " + order.getTicketNo()
+					+ " has no N° titre; the ticket is sent without it");
+		} else if (number.length() > EXTERNAL_DOCUMENT_NO_MAX) {
+			warn(warnings, field + " not sent: the N° titre " + number + " of ticket " + order.getTicketNo() + " has "
+					+ number.length() + " characters, Business Central takes " + EXTERNAL_DOCUMENT_NO_MAX
+					+ "; the ticket is sent without it");
+		} else {
+			order.setExternalDocumentNo(number);
+		}
+	}
+
+	private static void warn(List<String> warnings, String warning) {
+		if (warnings != null) {
+			warnings.add(warning);
+		}
 	}
 
 	/** 3.6.0: the fiscal stamp's line, flagged by the export or still under the local item's code. */
