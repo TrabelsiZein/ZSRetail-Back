@@ -157,6 +157,39 @@ class TicketExportWholeTicketTest {
 	}
 
 	@Test
+	@DisplayName("3.13.1: the promotion on the whole ticket and the ticket's convention, by their codes; none, or a"
+			+ " convention no longer here: null, the ticket still sent")
+	void headerCodes() {
+		com.digithink.zsretail.core.convention.repository.ConventionRepository conventions = mock(
+				com.digithink.zsretail.core.convention.repository.ConventionRepository.class);
+		when(conventions.findCodes(java.util.Collections.singletonList(7L)))
+				.thenReturn(java.util.Collections.singletonList(new Object[] { 7L, "STEG" }));
+		when(manager.pushTicket(any())).thenReturn(ErpOperationResult.success("CV-000001"));
+		TicketExportService service = service("parafendri");
+		service.setConventionRepository(conventions);
+		Promotion cart = new Promotion();
+		cart.setCode("PANIER10");
+		ticket.setPromotion(cart);
+		ticket.setConventionId(7L);
+		assertEquals("PANIER10 STEG", codesSent(service, 1));
+		ticket.setConventionId(8L); // not in this database
+		assertEquals("PANIER10 null", codesSent(service, 2));
+		ticket.setPromotion(null);
+		ticket.setConventionId(null);
+		assertEquals("null null", codesSent(service, 3));
+	}
+
+	/** The ticket exported again: "<promotion> <convention>" of the times-th DTO given to the connector. */
+	private String codesSent(TicketExportService service, int times) {
+		ticket.setErpNo(null);
+		ticket.setSynchronizationStatus(SynchronizationStatus.NOT_SYNCHED);
+		service.exportTicket(ticket);
+		ArgumentCaptor<ErpTicketDTO> sent = ArgumentCaptor.forClass(ErpTicketDTO.class);
+		verify(manager, org.mockito.Mockito.times(times)).pushTicket(sent.capture());
+		return sent.getValue().getPromotionCode() + " " + sent.getValue().getConventionCode();
+	}
+
+	@Test
 	@DisplayName("3.11.0: a ticket paid with loyalty points only is sent at 0, its reduction at 100 % and never above")
 	void pointsOnlyTicket() {
 		ticketLines = Arrays.asList(line("A", 1.1, 1.1, null), line("B", 2.2, 2.2, null)); // 3.3000000000000003 in binary

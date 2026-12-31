@@ -772,6 +772,12 @@ it is absent: `pushTicket` answers a failure and `requestInvoice` "not supported
   reverse of `itemCode`): `itemNo` and `variantCode`; no `~` (the tax stamp, an item without variant): no
   `variantCode` sent. A failure keeps its kind (`ZenReadException.getFailure`): refused (an HTTP status), not reachable
   (no connection), no answer (sent, no answer in time: the next run's lookup finds it before posting again).
+- 3.13.1, as ParaFendri's (its own copy in `ZenMapper`, no key): the header of a ticket and of a return carries
+  `promotionNo` (the promotion on the whole ticket) and `conventionNo` (the ticket's convention), left out of the body
+  without one; a code longer than 20 characters (`ZenMapper.CODE_MAX`) is left out, **on the lines too** (`""`), with one
+  warning per code and per run (`ZenMapper.codeTooLong`), the ticket sent as usual. **Install it only when ZEN's BC has the
+  two fields** (`docs/deploy-note.md`, "Upgrade from 3.13.0 to 3.13.1"). Tests: `ZenHeaderCodesTest`, `ZenStoreSalesTest`,
+  `ZenStoreReturnsClosingsTest`.
 - An invoice (`requestInvoice`, "invoice now" and the PDF re-fetch): looked up first in
   `salesInvoices?$filter=orderNo eq 'X'` (the API keeps no shipAndInvoice request): found, it is answered with its PDF,
   nothing posted. Else the order's invoice fields as ParaFendri's (read by number; lacking the asked `vatRegistrationNo`
@@ -804,6 +810,7 @@ communications log (`ErpCallRecorder`).
   `ticketAmount` the amount refunded, the sale's ticket-wide reduction as `invoiceDiscountPercent` / `discountPercent`
   ((1 − refunded / the lines' TTC) × 100). ZEN's differences: `pricesIncludingVAT: false`; each line's code cut by
   `ZenMapper.itemParts` into `itemNo` and `variantCode` (no `~`: no `variantCode`); `returnReasonCode` never sent.
+  3.13.1: the header's `promotionNo` and `conventionNo`, the original ticket's (below).
   Answered Double: a success with that number, never posted again, one warning (`ZenStoreSales.doubleWarning`).
 - A closing (`pushClosing`): copied as is (the ZEN document gives ParaFendri v1.2's fields). Looked up first by
   `posClosings?$filter=locationCode eq 'L' and fenceNo eq 'F'`; found: a success, its `receiptsAmount` and
@@ -1067,9 +1074,16 @@ dependency on another connector:
     | line `itemNo` | the item's ERP code; the stamp's `TAX_STAMP_ERP_ITEM_CODE` (its line flagged `ErpTicketLineDTO.taxStamp`), and without it no stamp line and one WARN per run, the ticket still sent (BC's total then 1.000 below `ticketAmount`) |
     | line `quantity`, `unitPrice` | decimals kept; the price before VAT as stored, never rounded |
     | line `lineDiscountPercent` | as EMTOP's (stored, else derived; a free line 100, its price kept) |
+    | `promotionNo` | 3.13.1: the code of the promotion on the whole ticket (`SalesHeader.promotion`); **left out of the body without one** |
+    | `conventionNo` | 3.13.1: the code of the ticket's convention (`SalesHeader.conventionId`), in the header only; left out without one |
     | line `promotionNo` | the promotion's code, else "" |
     | line `amountIncludingVAT` | **computed by BC**, never sent (read-only, as the header's) |
 
+  - **A promotion or convention code longer than 20 characters** (3.13.1, `ParafendriMapper.CODE_MAX`; ours hold 100 and
+    30) is left out, never cut: the header's field is not in the body, a line's `promotionNo` is `""`. The ticket is sent
+    as usual, with one warning per code and per run naming it (`ParafendriMapper.codeTooLong`). The same on a return. BC
+    must have the two header fields (published on ParaFendri's BC on 2026-12-31): without them it refuses a body that
+    carries one, so only the tickets with a promotion on the whole ticket or a convention.
   - The communications log (since 3.6.0 one row per HTTP call, the lookup and the POST, the last with the message:
     "The communications log, one row per HTTP call" above): one row per ticket (`EXPORT_TICKET`): the body sent, Business Central's answer, the
     message with its number, `orderStatus` and the two totals ("ticket X posted as sales order N (orderStatus Entered,
@@ -1148,6 +1162,8 @@ dependency on another connector:
     stored %, else 1 − line total ÷ (price × quantity) when it has a discount amount; EMTOP's return lines too, which
     sent no % before for such a line), `promotionNo` its promotion's code (else ""). **`returnReasonCode` not sent** (no
     reason in the till, no list of codes from FENDRI yet).
+    3.13.1: `promotionNo` and `conventionNo` of the header are **the original ticket's**, by the rules of a ticket. A return
+    of another store's ticket has no header `promotionNo` (the snapshot does not hold it); its lines keep theirs.
   - **Never twice** (`ParafendriConnector.pushReturn`): first `GET salesReturnOrders?$filter=ticketNo eq
     '<store code>-<return>'` (the value posted); a row of another location is left out. Found: its first number not in
     `Double` (else the first) answers, nothing posted. Not filterable (400): posted anyway, one WARN per run

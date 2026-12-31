@@ -12,6 +12,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.core.erp.enumeration.ErpCommunicationStatus;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
@@ -51,6 +52,9 @@ public class ReturnExportService implements ErpExportJob {
 	/** 3.7.0, exchange 2c: whether this store has the customer of another store's ticket (set by Spring, not final). */
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	private com.digithink.zsretail.core.repository.CustomerRepository customerRepository;
+	/** 3.13.1: the code of the original ticket's convention (set by Spring, not final; null in unit tests: none). */
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private ConventionRepository conventionRepository;
 
 	@Override
 	public ErpSyncJobType jobType() {
@@ -335,6 +339,13 @@ public class ReturnExportService implements ErpExportJob {
 		// 3.6.0: the original sale's number whatever its customer (ParaFendri's originalTicketNo; EMTOP does not send it)
 		// 3.7.0, exchange 2c: a ticket of another store's number, as a plain string (the snapshot's)
 		dto.setOriginalSalesNumber(returnHeader.originalTicketNumber());
+		// 3.13.1 (ParaFendri, ZEN): the original ticket's promotion and convention; EMTOP does not read them. A ticket of
+		// another store: its promotion on the whole ticket is not in the snapshot, none (each line keeps its own)
+		if (returnHeader.getOriginalSalesHeader() != null) {
+			dto.setPromotionCode(TicketExportService.promotionCode(returnHeader.getOriginalSalesHeader()));
+			dto.setConventionCode(
+					TicketExportService.conventionCode(returnHeader.getOriginalSalesHeader(), conventionRepository));
+		}
 
 		// Set responsibility center and location from GeneralSetup
 		String responsibilityCenter = generalSetupService.findValueByCode("RESPONSIBILITY_CENTER");
@@ -384,6 +395,10 @@ public class ReturnExportService implements ErpExportJob {
 
 	void setCustomerRepository(com.digithink.zsretail.core.repository.CustomerRepository customerRepository) {
 		this.customerRepository = customerRepository;
+	}
+
+	void setConventionRepository(ConventionRepository conventionRepository) {
+		this.conventionRepository = conventionRepository;
 	}
 
 	/**

@@ -733,7 +733,7 @@ public class ParafendriConnector implements ErpConnector {
 						+ " customerNo on the stockPoints rows of location " + location, returnDTO, null, address),
 						warnings);
 			}
-			order = mapper.salesReturnOrder(returnDTO, ticketNo, customerNo, location);
+			order = mapper.salesReturnOrder(returnDTO, ticketNo, customerNo, location, warnings);
 			ParafendriSalesOrderRow created = client.postSalesReturnOrder(order);
 			if (created == null || !notBlank(created.getNumber())) {
 				return warned(ErpOperationResult.failure("parafendri: Business Central answered the return " + ticketNo

@@ -214,7 +214,7 @@ class ParafendriReductionTest {
 		ArgumentCaptor<ErpReturnDTO> dto = ArgumentCaptor.forClass(ErpReturnDTO.class);
 		verify(manager).pushReturn(dto.capture());
 		ParafendriSalesReturnOrder order = mapper.salesReturnOrder(dto.getValue(), "PV-GREMDA-RET-202611-000001",
-				"4110001", "PV-GREMDA");
+				"4110001", "PV-GREMDA", null);
 		assertNull(order.getInvoiceDiscountAmount(), "never sent");
 		assertEquals(order.getInvoiceDiscountPercent(), order.getDiscountPercent());
 		return order;

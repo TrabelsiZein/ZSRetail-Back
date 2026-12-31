@@ -381,7 +381,7 @@ public class ZenStoreSales {
 				return warned(ErpOperationResult.failure("zen: the return " + ticketNo + " was not sent: location "
 						+ location + " has no customerNo in locations", returnDTO, null, address), warnings);
 			}
-			order = mapper.salesReturnOrder(returnDTO, ticketNo, customerNo, location);
+			order = mapper.salesReturnOrder(returnDTO, ticketNo, customerNo, location, warnings);
 			ZenSalesOrderRow created = client.postSalesReturnOrder(order);
 			if (created == null || !notBlank(created.getNumber())) {
 				return warned(ErpOperationResult.failure("zen: Business Central answered the return " + ticketNo

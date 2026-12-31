@@ -177,6 +177,8 @@ class ZenStoreReturnsClosingsTest {
 				.andExpect(jsonPath("$.pricesIncludingVAT").value(false))
 				.andExpect(jsonPath("$.orderStatus").doesNotExist())
 				.andExpect(jsonPath("$.salesReturnOrderLines.length()").value(3))
+				.andExpect(jsonPath("$.promotionNo").doesNotExist())
+				.andExpect(jsonPath("$.conventionNo").doesNotExist())
 				.andExpect(jsonPath("$.salesReturnOrderLines[0].lineNo").value(10000))
 				.andExpect(jsonPath("$.salesReturnOrderLines[0].itemNo").value("43ZCTUD00"))
 				.andExpect(jsonPath("$.salesReturnOrderLines[0].variantCode").value("003"))
@@ -204,6 +206,31 @@ class ZenStoreReturnsClosingsTest {
 		assertFalse(result.isAlreadyInErp());
 		assertTrue(result.getWarnings().isEmpty(), String.valueOf(result.getWarnings()));
 		assertTrue(result.getMessage().contains("posted as sales return order PSRO-0001"), result.getMessage());
+	}
+
+	@Test
+	@DisplayName("3.13.1: the original ticket's promotion and convention in the header; a code over 20 characters is left"
+			+ " out, the return posted, the result warned")
+	void headerCodes() {
+		ErpReturnDTO ret = ret();
+		ret.setPromotionCode("PANIER10");
+		ret.setConventionCode("CONVENTION-STEG-TUNIS-2026");
+		server.expect(requestTo(ROOT + RETURN_LOOKUP)).andRespond(withSuccess(NONE, MediaType.APPLICATION_JSON));
+		customer();
+		server.expect(requestTo(ROOT + "salesReturnOrders")).andExpect(method(HttpMethod.POST))
+				.andExpect(jsonPath("$.promotionNo").value("PANIER10"))
+				.andExpect(jsonPath("$.conventionNo").doesNotExist())
+				.andExpect(jsonPath("$.salesReturnOrderLines[1].promotionNo").value("PROMO10"))
+				.andRespond(withSuccess("{\"number\":\"PSRO-0004\",\"orderStatus\":\"Entered\"}",
+						MediaType.APPLICATION_JSON));
+
+		ErpOperationResult result = sales.pushReturn(ret);
+
+		server.verify();
+		assertTrue(result.isSuccess(), result.getMessage());
+		assertEquals(Collections.singletonList("conventionNo not sent: the code CONVENTION-STEG-TUNIS-2026 has 26"
+				+ " characters, Business Central takes 20; the tickets and returns are sent without it"),
+				result.getWarnings());
 	}
 
 	@Test

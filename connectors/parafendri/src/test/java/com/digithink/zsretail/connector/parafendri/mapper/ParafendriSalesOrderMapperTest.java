@@ -135,7 +135,7 @@ class ParafendriSalesOrderMapperTest {
 	@DisplayName("A return of a reduced ticket: the % from its refund and lines' TTC; invoiceDiscountAmount not sent")
 	void returnOfAReducedTicket() throws Exception {
 		ParafendriSalesReturnOrder order = mapper.salesReturnOrder(ParafendriReturns.ret(), "PV-GREMDA-RET-1", "C-GREMDA",
-				"PV-GREMDA");
+				"PV-GREMDA", null);
 		assertEquals(new BigDecimal("73.3125"), order.getTicketAmount(), "the TTC refunded");
 		assertEquals(new BigDecimal("4.16667"), order.getInvoiceDiscountPercent(), "1 - 73.3125 / 76.5");
 		assertEquals(order.getInvoiceDiscountPercent(), order.getDiscountPercent());
@@ -146,7 +146,8 @@ class ParafendriSalesOrderMapperTest {
 		ErpReturnDTO plain = ParafendriReturns.ret();
 		plain.setTotalReturnAmount(new BigDecimal("76.5"));
 		plain.setDiscountPercentage(null);
-		assertEquals(0, BigDecimal.ZERO.compareTo(mapper.salesReturnOrder(plain, "X", "C", "L").getInvoiceDiscountPercent()));
+		assertEquals(0, BigDecimal.ZERO.compareTo(mapper.salesReturnOrder(plain, "X", "C", "L", null)
+				.getInvoiceDiscountPercent()));
 	}
 
 	@Test
@@ -166,5 +167,81 @@ class ParafendriSalesOrderMapperTest {
 		// Not blocked: the reduction's base still leaves the local stamp out, ticketAmount still the TTC with it
 		assertEquals(new BigDecimal("4.16667"), order.getInvoiceDiscountPercent());
 		assertEquals(new BigDecimal("70.0"), order.getTicketAmount());
+	}
+
+	/** 20 characters, the longest sent; one more is left out. */
+	private static final String CODE_20 = "ABCDEFGHIJ1234567890";
+	private static final String CODE_21 = CODE_20 + "X";
+
+	@Test
+	@DisplayName("3.13.1: the header's promotionNo and conventionNo, 20 characters at most, never on the lines for the"
+			+ " convention; without one, or blank, the field is not in the body")
+	void headerCodes() throws Exception {
+		List<String> warnings = new ArrayList<>();
+		ErpTicketDTO ticket = ParafendriTickets.ticket();
+		ErpReturnDTO ret = ParafendriReturns.ret();
+		for (String none : new String[] { null, " " }) {
+			ticket.setPromotionCode(none);
+			ticket.setConventionCode(none);
+			ret.setPromotionCode(none);
+			ret.setConventionCode(none);
+			com.fasterxml.jackson.databind.JsonNode order = json(mapper.salesOrder(ticket, "C-GREMDA", "PV-GREMDA", warnings));
+			com.fasterxml.jackson.databind.JsonNode back = json(mapper.salesReturnOrder(ret, "R-1", "C-GREMDA", "PV-GREMDA", warnings));
+			assertTrue(!order.has("promotionNo") && !order.has("conventionNo"), order.toString());
+			assertTrue(!back.has("promotionNo") && !back.has("conventionNo"), back.toString());
+		}
+		ticket.setPromotionCode(" " + CODE_20 + " ");
+		ticket.setConventionCode("STEG");
+		ret.setPromotionCode("PANIER10");
+		ret.setConventionCode(CODE_20);
+		com.fasterxml.jackson.databind.JsonNode order = json(mapper.salesOrder(ticket, "C-GREMDA", "PV-GREMDA", warnings));
+		com.fasterxml.jackson.databind.JsonNode back = json(mapper.salesReturnOrder(ret, "R-1", "C-GREMDA", "PV-GREMDA", warnings));
+		assertEquals(CODE_20, order.get("promotionNo").asText());
+		assertEquals("STEG", order.get("conventionNo").asText());
+		assertEquals("PANIER10", back.get("promotionNo").asText());
+		assertEquals(CODE_20, back.get("conventionNo").asText());
+		order.get("salesOrderLines").forEach(line -> assertTrue(!line.has("conventionNo"), line.toString()));
+		back.get("salesReturnOrderLines").forEach(line -> assertTrue(!line.has("conventionNo"), line.toString()));
+		assertEquals("", order.get("salesOrderLines").get(0).get("promotionNo").asText(), "the header's, not on the lines");
+		assertEquals(Collections.emptyList(), warnings);
+	}
+
+	@Test
+	@DisplayName("3.13.1: a code of 21 characters is left out, header and lines (\"\"), never cut, one warning per code"
+			+ " naming it; everything else is sent as before")
+	void codesTooLong() throws Exception {
+		ErpTicketDTO ticket = ParafendriTickets.ticket();
+		ErpReturnDTO ret = ParafendriReturns.ret();
+		String expectedOrder = noPromotion(json(mapper.salesOrder(ticket, "C-GREMDA", "PV-GREMDA", null)), "salesOrderLines");
+		String expectedReturn = noPromotion(json(mapper.salesReturnOrder(ret, "R-1", "C-GREMDA", "PV-GREMDA", null)),
+				"salesReturnOrderLines");
+		ticket.setPromotionCode(CODE_21);
+		ticket.setConventionCode("C" + CODE_20);
+		ticket.getLines().forEach(line -> line.setPromotionCode(CODE_21));
+		ret.setPromotionCode(CODE_21);
+		ret.setConventionCode("C" + CODE_20);
+		ret.getLines().forEach(line -> line.setPromotionCode(CODE_21));
+
+		List<String> expected = java.util.Arrays.asList(ParafendriMapper.codeTooLong("promotionNo", CODE_21),
+				ParafendriMapper.codeTooLong("conventionNo", "C" + CODE_20));
+		List<String> warnings = new ArrayList<>();
+		assertEquals(expectedOrder, json(mapper.salesOrder(ticket, "C-GREMDA", "PV-GREMDA", warnings)).toString());
+		assertEquals(expected, warnings, "once each, the lines' too");
+		List<String> returnWarnings = new ArrayList<>();
+		assertEquals(expectedReturn, json(mapper.salesReturnOrder(ret, "R-1", "C-GREMDA", "PV-GREMDA", returnWarnings)).toString());
+		assertEquals(expected, returnWarnings);
+		assertEquals("promotionNo not sent: the code " + CODE_21 + " has 21 characters, Business Central takes 20; the"
+				+ " tickets and returns are sent without it", warnings.get(0));
+		assertEquals(expectedOrder, json(mapper.salesOrder(ticket, "C-GREMDA", "PV-GREMDA", null)).toString(), "no list: no error");
+	}
+
+	private static com.fasterxml.jackson.databind.JsonNode json(Object body) {
+		return new ObjectMapper().valueToTree(body);
+	}
+
+	/** The same body with promotionNo "" on every line. */
+	private static String noPromotion(com.fasterxml.jackson.databind.JsonNode body, String lines) {
+		body.get(lines).forEach(line -> ((com.fasterxml.jackson.databind.node.ObjectNode) line).put("promotionNo", ""));
+		return body.toString();
 	}
 }

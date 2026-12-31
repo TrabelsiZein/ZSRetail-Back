@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -99,6 +100,29 @@ class ParafendriTicketExportTest {
 				.getAmountIncludingVAT(), "read back from BC's answer");
 		assertFalse(result.isAlreadyInErp(), "3.6.0: posted now, nothing for core to compare");
 		assertEquals(null, result.getErpAmount());
+	}
+
+	@Test
+	@DisplayName("3.13.1: the promotion of the whole ticket and its convention in the header; a code over 20 characters is"
+			+ " left out, the ticket posted, the result warned")
+	void headerCodes() throws IOException {
+		ErpTicketDTO ticket = ParafendriTickets.ticket();
+		ticket.setPromotionCode("PROMO-DE-FIN-D-ANNEE-2026");
+		ticket.setConventionCode("STEG");
+		server.expect(requestTo(LOOKUP)).andRespond(withSuccess(NONE, MediaType.APPLICATION_JSON));
+		server.expect(requestTo(CUSTOMER)).andRespond(withSuccess(CUSTOMER_ROW, MediaType.APPLICATION_JSON));
+		server.expect(requestTo(SALES_ORDERS)).andExpect(method(HttpMethod.POST))
+				.andExpect(jsonPath("$.conventionNo").value("STEG"))
+				.andExpect(jsonPath("$.promotionNo").doesNotExist())
+				.andExpect(jsonPath("$.salesOrderLines[1].promotionNo").value("PROMO10"))
+				.andRespond(withSuccess(sample("salesOrder-answer.json"), MediaType.APPLICATION_JSON));
+		ErpOperationResult result = connector.pushTicket(ticket);
+		server.verify();
+		assertTrue(result.isSuccess(), result.getMessage());
+		assertEquals("CV-000001", result.getExternalReference());
+		assertEquals(java.util.Collections.singletonList("promotionNo not sent: the code PROMO-DE-FIN-D-ANNEE-2026 has 25"
+				+ " characters, Business Central takes 20; the tickets and returns are sent without it"),
+				result.getWarnings());
 	}
 
 	@Test

@@ -6,7 +6,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.13.1 — in progress (branch `release/3.13.1`, opened from tag `v3.13.0` on 2026-12-31)
 
-A hotfix of the licence for ZEN, and the badges ParaFendri had already printed. The front 3.13.1 changes two texts only (what a badge code may be): the
+A hotfix of the licence for ZEN, the badges ParaFendri had already printed, and two header fields for the Business Central of ParaFendri and ZEN. The front 3.13.1 changes two texts only (what a badge code may be): the
 front of 3.13.0 works too. A licence of version 2 (ParaFendri) works exactly as in 3.13.0.
 
 ### Before deployment (a database at 3.13.0)
@@ -18,6 +18,9 @@ An older database: the table of scripts of `docs/deploy-note.md` (from 3.11.0: 3
    2027-01-01 were made: such a machine stops on 2027-01-02 and needs another file (`LicenseGenerator --old`, or version 2).
 4. **Every machine needs its licence of version 2 before 2027-02-28**: the day after, the old ones are refused and the application stops.
 
+5. **ParaFendri and ZEN stores: only after `promotionNo` and `conventionNo` are in the header of `salesOrders` and `salesReturnOrders`** in their Business
+   Central. Without them it refuses the tickets that have a promotion on the whole ticket or a convention, and their returns.
+
 ### Enhancements
 - **A badge code is taken as it is printed**: 1 to 50 characters, accents and spaces inside included. Refused: an empty code, more than 50 characters,
   the letters the column cannot keep (Arabic would be saved as `????`), another user's badge. Before: 6 to 50 characters, no accent, no space. The users of a
@@ -25,6 +28,12 @@ An older database: the table of scripts of `docs/deploy-note.md` (from 3.11.0: 3
 - **The spaces around a code** are removed when it is given and at every scan, the no-break space too (`BadgeService.trimmed`).
 - **Headoffice: two badges the database of a store takes for one** (`AB²` and `AB2`, `œ` and `oe`) are refused (`BADGE_CODE_TAKEN`), as those that differ by the
   case only: the store would have refused its whole list of users.
+
+- **ParaFendri and ZEN: the promotion and the convention of a ticket go to Business Central**, in the header of `salesOrders` and `salesReturnOrders`:
+  `promotionNo` (the promotion on the whole ticket) and `conventionNo`. A return: those of its original ticket. None: the field is not in the body. The lines keep
+  their own `promotionNo`. A return of another store's ticket has no header `promotionNo` (not known here). No key, no table. EMTOP sends what it sent.
+- **A promotion or convention code longer than 20 characters is left out** of what the two connectors send, on the lines too (`promotionNo` is `""`): Business
+  Central takes 20. The ticket is sent, with one warning per run naming the code (`CODE_MAX` in `ParafendriMapper` and in `ZenMapper`).
 
 ### Fixes
 - **A licence of the old format (without `version`) is taken until 2027-02-28 included**, in place and at the upload: `LicenseFile.OLD_FORMAT_END`, one constant,

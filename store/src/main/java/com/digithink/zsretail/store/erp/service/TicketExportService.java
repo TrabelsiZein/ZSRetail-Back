@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +14,7 @@ import java.util.function.Function;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -20,6 +22,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.digithink.zsretail.core.convention.repository.ConventionRepository;
 import com.digithink.zsretail.core.erp.enumeration.ErpCommunicationStatus;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncOperation;
@@ -66,6 +69,9 @@ public class TicketExportService implements ErpExportJob {
 	 * unit tests (the work done at once, on the ticket given).
 	 */
 	private final PlatformTransactionManager transactionManager;
+	/** 3.13.1: the code of a ticket's convention (set by Spring, not final; null in unit tests: none). */
+	@Autowired(required = false)
+	private ConventionRepository conventionRepository;
 
 	@Override
 	public ErpSyncJobType jobType() {
@@ -673,6 +679,10 @@ public class TicketExportService implements ErpExportJob {
 			dto.setTotalAmountExcludingVat(BigDecimal.valueOf(ticket.getSubtotal()));
 		}
 
+		// 3.13.1 (ParaFendri, ZEN): the promotion on the whole ticket and its convention; EMTOP does not read them
+		dto.setPromotionCode(promotionCode(ticket));
+		dto.setConventionCode(conventionCode(ticket, conventionRepository));
+
 		// Invoice fields for NAV (POS_Invoice, Fiscal_Registration)
 		dto.setPosInvoice(Boolean.TRUE.equals(ticket.getInvoiced()));
 		if (ticket.getFiscalRegistration() != null && !ticket.getFiscalRegistration().trim().isEmpty()) {
@@ -692,6 +702,24 @@ public class TicketExportService implements ErpExportJob {
 		}
 
 		return dto;
+	}
+
+	/** 3.13.1: the code of the promotion on the whole ticket; null without one. */
+	static String promotionCode(SalesHeader ticket) {
+		return ticket.getPromotion() == null ? null : ticket.getPromotion().getCode();
+	}
+
+	/** 3.13.1: the code of the convention whose card is on the ticket; null without one, or when it is no longer here. */
+	static String conventionCode(SalesHeader ticket, ConventionRepository conventions) {
+		if (ticket.getConventionId() == null || conventions == null) {
+			return null;
+		}
+		List<Object[]> codes = conventions.findCodes(Collections.singletonList(ticket.getConventionId()));
+		return codes.isEmpty() ? null : (String) codes.get(0)[1];
+	}
+
+	void setConventionRepository(ConventionRepository conventionRepository) {
+		this.conventionRepository = conventionRepository;
 	}
 
 	/**

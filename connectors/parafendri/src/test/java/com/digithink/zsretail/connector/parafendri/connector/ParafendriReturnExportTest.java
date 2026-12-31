@@ -109,6 +109,27 @@ class ParafendriReturnExportTest {
 	}
 
 	@Test
+	@DisplayName("3.13.1: the original ticket's promotion and convention in the header; a code over 20 characters is left"
+			+ " out, the return posted, the result warned")
+	void headerCodes() throws IOException {
+		ErpReturnDTO ret = ParafendriReturns.ret();
+		ret.setPromotionCode("PANIER10");
+		ret.setConventionCode("CONVENTION-STEG-TUNIS-2026");
+		server.expect(requestTo(LOOKUP)).andRespond(withSuccess(NONE, MediaType.APPLICATION_JSON));
+		server.expect(requestTo(CUSTOMER)).andRespond(withSuccess(CUSTOMER_ROW, MediaType.APPLICATION_JSON));
+		server.expect(requestTo(RETURN_ORDERS)).andExpect(method(HttpMethod.POST))
+				.andExpect(jsonPath("$.promotionNo").value("PANIER10"))
+				.andExpect(jsonPath("$.conventionNo").doesNotExist())
+				.andRespond(withSuccess(sample("salesReturnOrder-answer.json"), MediaType.APPLICATION_JSON));
+		ErpOperationResult result = connector.pushReturn(ret);
+		server.verify();
+		assertTrue(result.isSuccess(), result.getMessage());
+		assertEquals(Collections.singletonList("conventionNo not sent: the code CONVENTION-STEG-TUNIS-2026 has 26"
+				+ " characters, Business Central takes 20; the tickets and returns are sent without it"),
+				result.getWarnings());
+	}
+
+	@Test
 	@DisplayName("ticketAmount is the return's TTC (the amount refunded), not its HT")
 	void ticketAmountTtc() throws IOException {
 		ErpReturnDTO ret = ParafendriReturns.ret();

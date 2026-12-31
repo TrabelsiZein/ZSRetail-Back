@@ -160,6 +160,8 @@ class ZenStoreSalesTest {
 				.andExpect(jsonPath("$.billToName").doesNotExist())
 				.andExpect(jsonPath("$.amountIncludingVAT").doesNotExist())
 				.andExpect(jsonPath("$.salesOrderLines.length()").value(3))
+				.andExpect(jsonPath("$.promotionNo").doesNotExist())
+				.andExpect(jsonPath("$.conventionNo").doesNotExist())
 				.andExpect(jsonPath("$.salesOrderLines[0].lineNo").value(10000))
 				.andExpect(jsonPath("$.salesOrderLines[0].itemNo").value("43ZCTUD00"))
 				.andExpect(jsonPath("$.salesOrderLines[0].variantCode").value("003"))
@@ -185,6 +187,33 @@ class ZenStoreSalesTest {
 		assertEquals("SO-00001", result.getExternalReference());
 		assertTrue(result.getMessage().contains("posted as sales order SO-00001"), result.getMessage());
 		assertFalse(result.isAlreadyInErp());
+	}
+
+	@Test
+	@DisplayName("3.13.1: the promotion of the whole ticket and its convention in the header; a code over 20 characters is"
+			+ " left out, the ticket posted, the result warned")
+	void headerCodes() {
+		ErpTicketDTO ticket = ticket();
+		ticket.setPromotionCode("PANIER10");
+		ticket.setConventionCode("STEG");
+		ticket.getLines().get(0).setPromotionCode("PROMO-DE-FIN-D-ANNEE-2026");
+		noOrderOfTicket();
+		customer();
+		server.expect(requestTo(ROOT + "salesOrders")).andExpect(method(HttpMethod.POST))
+				.andExpect(jsonPath("$.promotionNo").value("PANIER10"))
+				.andExpect(jsonPath("$.conventionNo").value("STEG"))
+				.andExpect(jsonPath("$.salesOrderLines[0].promotionNo").value(""))
+				.andExpect(jsonPath("$.salesOrderLines[0].conventionNo").doesNotExist())
+				.andRespond(withSuccess("{\"number\":\"SO-00004\",\"orderStatus\":\"Entered\"}",
+						MediaType.APPLICATION_JSON));
+
+		ErpOperationResult result = sales.pushTicket(ticket);
+
+		server.verify();
+		assertTrue(result.isSuccess(), result.getMessage());
+		assertEquals("SO-00004", result.getExternalReference());
+		assertEquals(Collections.singletonList("promotionNo not sent: the code PROMO-DE-FIN-D-ANNEE-2026 has 25 characters,"
+				+ " Business Central takes 20; the tickets and returns are sent without it"), result.getWarnings());
 	}
 
 	@Test

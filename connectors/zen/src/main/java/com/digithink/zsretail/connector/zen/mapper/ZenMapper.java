@@ -582,6 +582,11 @@ public class ZenMapper {
 	/** Decimals of a percentage sent (Business Central keeps 5 on Line Discount %). */
 	static final int PERCENT_DECIMALS = 5;
 	/**
+	 * 3.13.1: the longest promotionNo and conventionNo sent, header and lines (Business Central's Code[20]; ours: 100 and
+	 * 30). A longer code is left out, never cut (cut, it could be another promotion's), and never blocks the ticket.
+	 */
+	public static final int CODE_MAX = 20;
+	/**
 	 * The item code TicketExportService gives the tax stamp when the General Setup TAX_STAMP_ERP_ITEM_CODE is empty (the
 	 * local item's code, unknown to Business Central).
 	 */
@@ -599,6 +604,8 @@ public class ZenMapper {
 	 * pricesIncludingVAT false, sent (the prices are before VAT); each line's item code cut into itemNo and variantCode
 	 * ({@link #itemParts}; no ~: no variantCode). Each line: lineNo 10000 × its position, quantity, unitPrice before VAT
 	 * as stored, lineDiscountPercent, promotionNo (else ""); the local stamp (no ERP item) left out, warned once.
+	 * 3.13.1: the header's promotionNo and conventionNo, left out of the body without one; a code longer than
+	 * {@link #CODE_MAX} is left out, header or line ("" on a line), warned once ({@link #sentCode}).
 	 */
 	public ZenSalesOrder salesOrder(ErpTicketDTO ticket, String customerNo, String locationCode, List<String> warnings) {
 		ZenSalesOrder order = new ZenSalesOrder();
@@ -620,6 +627,8 @@ public class ZenMapper {
 		order.setDiscountPercent(reduction);
 		order.setInvoiceDiscountAmount(null);
 		order.setFenceNo(blankToNull(ticket.getCashierSessionId()));
+		order.setPromotionNo(sentCode("promotionNo", ticket.getPromotionCode(), warnings));
+		order.setConventionNo(sentCode("conventionNo", ticket.getConventionCode(), warnings));
 		order.setPricesIncludingVAT(Boolean.FALSE);
 		if (Boolean.TRUE.equals(ticket.getPosInvoice())) {
 			order.setBillToName(blankToNull(ticket.getInvoiceCustomerName()));
@@ -642,10 +651,32 @@ public class ZenMapper {
 			orderLine.setQuantity(line.getQuantity());
 			orderLine.setUnitPrice(orZero(line.getUnitPrice()));
 			orderLine.setLineDiscountPercent(percent(line.getDiscountPercentage()));
-			orderLine.setPromotionNo(trimmed(line.getPromotionCode()));
+			orderLine.setPromotionNo(trimmed(sentCode("promotionNo", line.getPromotionCode(), warnings)));
 			order.getSalesOrderLines().add(orderLine);
 		}
 		return order;
+	}
+
+	/**
+	 * 3.13.1: a promotion's or a convention's code as it is sent: null without one, and null, warned once, when it is longer
+	 * than {@link #CODE_MAX}. warnings may be null.
+	 */
+	static String sentCode(String field, String value, List<String> warnings) {
+		String code = blankToNull(value);
+		if (code == null || code.length() <= CODE_MAX) {
+			return code;
+		}
+		String warning = codeTooLong(field, code);
+		if (warnings != null && !warnings.contains(warning)) {
+			warnings.add(warning);
+		}
+		return null;
+	}
+
+	/** 3.13.1: the warning of a code left out, naming it. */
+	public static String codeTooLong(String field, String code) {
+		return field + " not sent: the code " + code + " has " + code.length() + " characters, Business Central takes "
+				+ CODE_MAX + "; the tickets and returns are sent without it";
 	}
 
 	static boolean isTaxStamp(ErpTicketLineDTO line) {
@@ -686,9 +717,11 @@ public class ZenMapper {
 	 * position, quantity, unitPrice before VAT as stored, lineDiscountPercent the original line's, promotionNo (else "").
 	 * ZEN's differences: pricesIncludingVAT false, sent; each line's code cut into itemNo and variantCode ({@link
 	 * #itemParts}; no ~: no variantCode); returnReasonCode not sent. A missing amount or percentage is 0.
+	 * 3.13.1: the header's promotionNo and conventionNo, the original ticket's, left out of the body without one; a code longer than
+	 * {@link #CODE_MAX} is left out, header or line ("" on a line), warned once ({@link #sentCode}).
 	 */
 	public ZenSalesReturnOrder salesReturnOrder(ErpReturnDTO ret, String ticketNo, String customerNo,
-			String locationCode) {
+			String locationCode, List<String> warnings) {
 		ZenSalesReturnOrder order = new ZenSalesReturnOrder();
 		order.setTicketNo(trimmed(ticketNo));
 		order.setOriginalTicketNo(blankToNull(ret.getOriginalSalesNumber()));
@@ -708,6 +741,8 @@ public class ZenMapper {
 		order.setDiscountPercent(reduction);
 		order.setInvoiceDiscountAmount(null);
 		order.setFenceNo(blankToNull(ret.getCashierSessionId()));
+		order.setPromotionNo(sentCode("promotionNo", ret.getPromotionCode(), warnings));
+		order.setConventionNo(sentCode("conventionNo", ret.getConventionCode(), warnings));
 		order.setPricesIncludingVAT(Boolean.FALSE);
 		int position = 0;
 		for (ErpReturnLineDTO line : ret.getLines()) {
@@ -720,7 +755,7 @@ public class ZenMapper {
 			orderLine.setQuantity(line.getQuantity());
 			orderLine.setUnitPrice(orZero(line.getUnitPrice()));
 			orderLine.setLineDiscountPercent(percent(line.getDiscountPercentage()));
-			orderLine.setPromotionNo(trimmed(line.getPromotionCode()));
+			orderLine.setPromotionNo(trimmed(sentCode("promotionNo", line.getPromotionCode(), warnings)));
 			order.getSalesReturnOrderLines().add(orderLine);
 		}
 		return order;

@@ -53,6 +53,17 @@ public class ZenSalesReturnOrder {
 	/** The lines' prices are before VAT: always false. */
 	@JsonProperty("pricesIncludingVAT")
 	private Boolean pricesIncludingVAT = Boolean.FALSE;
+	/**
+	 * 3.13.1: the code of the promotion on the whole original ticket; left out of the body without one, or when it
+	 * is longer than Business Central takes ({@code ZenMapper.CODE_MAX}). Each line keeps its own promotionNo.
+	 */
+	@JsonProperty("promotionNo")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String promotionNo;
+	/** 3.13.1: the code of the ticket's convention, in the header only; left out as promotionNo. */
+	@JsonProperty("conventionNo")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String conventionNo;
 	@JsonProperty("salesReturnOrderLines")
 	private List<ZenSalesOrder.Line> salesReturnOrderLines = new ArrayList<>();
 }

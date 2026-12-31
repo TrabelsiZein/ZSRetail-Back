@@ -485,6 +485,11 @@ public class ParafendriMapper {
 	static final int PERCENT_DECIMALS = 5;
 
 	/**
+	 * 3.13.1: the longest promotionNo and conventionNo sent, header and lines (Business Central's Code[20]; ours: 100 and
+	 * 30). A longer code is left out, never cut (cut, it could be another promotion's), and never blocks the ticket.
+	 */
+	public static final int CODE_MAX = 20;
+	/**
 	 * The item code TicketExportService gives the tax stamp when the General Setup TAX_STAMP_ERP_ITEM_CODE is empty (the
 	 * local item's code, unknown to Business Central).
 	 */
@@ -509,6 +514,8 @@ public class ParafendriMapper {
 	 * {@link #NO_TAX_STAMP_ITEM}); quantity (decimals kept); unitPrice before VAT as stored, never rounded;
 	 * lineDiscountPercent (a free line: 100, its price kept, as EMTOP's); promotionNo the promotion's code, else "". A
 	 * missing amount or percentage is 0. warnings (may be null) gets what the run should say once.
+	 * 3.13.1: the header's promotionNo and conventionNo, left out of the body without one; a code longer than
+	 * {@link #CODE_MAX} is left out, header or line ("" on a line), warned once ({@link #sentCode}).
 	 */
 	public ParafendriSalesOrder salesOrder(ErpTicketDTO ticket, String customerNo, String locationCode,
 			List<String> warnings) {
@@ -531,6 +538,8 @@ public class ParafendriMapper {
 		order.setDiscountPercent(reduction);
 		order.setInvoiceDiscountAmount(null);
 		order.setFenceNo(blankToNull(ticket.getCashierSessionId()));
+		order.setPromotionNo(sentCode("promotionNo", ticket.getPromotionCode(), warnings));
+		order.setConventionNo(sentCode("conventionNo", ticket.getConventionCode(), warnings));
 		// 3.6.0, step 3 part 4a: a ticket prepared for an invoice carries its name and fiscal registration (the order
 		// cannot be changed once in BC); else neither is sent
 		if (Boolean.TRUE.equals(ticket.getPosInvoice())) {
@@ -553,7 +562,7 @@ public class ParafendriMapper {
 			orderLine.setQuantity(line.getQuantity());
 			orderLine.setUnitPrice(orZero(line.getUnitPrice()));
 			orderLine.setLineDiscountPercent(percent(line.getDiscountPercentage()));
-			orderLine.setPromotionNo(trimmed(line.getPromotionCode()));
+			orderLine.setPromotionNo(trimmed(sentCode("promotionNo", line.getPromotionCode(), warnings)));
 			order.getSalesOrderLines().add(orderLine);
 		}
 		return order;
@@ -571,9 +580,11 @@ public class ParafendriMapper {
 	 * line: lineNo 10000 × its position; itemNo the item's ERP code; quantity (decimals kept); unitPrice before VAT as
 	 * stored; lineDiscountPercent the original sales line's; promotionNo its promotion's code, else "" (as a ticket's).
 	 * returnReasonCode not sent. A missing amount or percentage is 0.
+	 * 3.13.1: the header's promotionNo and conventionNo, the original ticket's, left out of the body without one; a code longer than
+	 * {@link #CODE_MAX} is left out, header or line ("" on a line), warned once ({@link #sentCode}).
 	 */
 	public ParafendriSalesReturnOrder salesReturnOrder(ErpReturnDTO ret, String ticketNo, String customerNo,
-			String locationCode) {
+			String locationCode, List<String> warnings) {
 		ParafendriSalesReturnOrder order = new ParafendriSalesReturnOrder();
 		order.setTicketNo(trimmed(ticketNo));
 		order.setOriginalTicketNo(blankToNull(ret.getOriginalSalesNumber()));
@@ -593,6 +604,8 @@ public class ParafendriMapper {
 		order.setDiscountPercent(reduction);
 		order.setInvoiceDiscountAmount(null);
 		order.setFenceNo(blankToNull(ret.getCashierSessionId()));
+		order.setPromotionNo(sentCode("promotionNo", ret.getPromotionCode(), warnings));
+		order.setConventionNo(sentCode("conventionNo", ret.getConventionCode(), warnings));
 		int position = 0;
 		for (ErpReturnLineDTO line : ret.getLines()) {
 			position++;
@@ -602,7 +615,7 @@ public class ParafendriMapper {
 			orderLine.setQuantity(line.getQuantity());
 			orderLine.setUnitPrice(orZero(line.getUnitPrice()));
 			orderLine.setLineDiscountPercent(percent(line.getDiscountPercentage()));
-			orderLine.setPromotionNo(trimmed(line.getPromotionCode()));
+			orderLine.setPromotionNo(trimmed(sentCode("promotionNo", line.getPromotionCode(), warnings)));
 			order.getSalesReturnOrderLines().add(orderLine);
 		}
 		return order;
@@ -645,6 +658,28 @@ public class ParafendriMapper {
 
 	private static BigDecimal decimal(Double value) {
 		return value == null ? null : BigDecimal.valueOf(value);
+	}
+
+	/**
+	 * 3.13.1: a promotion's or a convention's code as it is sent: null without one, and null, warned once, when it is longer
+	 * than {@link #CODE_MAX}. warnings may be null.
+	 */
+	static String sentCode(String field, String value, List<String> warnings) {
+		String code = blankToNull(value);
+		if (code == null || code.length() <= CODE_MAX) {
+			return code;
+		}
+		String warning = codeTooLong(field, code);
+		if (warnings != null && !warnings.contains(warning)) {
+			warnings.add(warning);
+		}
+		return null;
+	}
+
+	/** 3.13.1: the warning of a code left out, naming it. */
+	public static String codeTooLong(String field, String code) {
+		return field + " not sent: the code " + code + " has " + code.length() + " characters, Business Central takes "
+				+ CODE_MAX + "; the tickets and returns are sent without it";
 	}
 
 	/** 3.6.0: the fiscal stamp's line, flagged by the export or still under the local item's code. */

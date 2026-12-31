@@ -21,6 +21,10 @@ public class ErpReturnDTO {
 	private String cashierSessionId;
 	private String originalSalesNumber; // Reference to original sales header
 	private Double discountPercentage;
+	/** 3.13.1: the original ticket's promotion on the whole ticket, its code; null without one or when not known. */
+	private String promotionCode;
+	/** 3.13.1: the original ticket's convention, its code; null without one or when not known. */
+	private String conventionCode;
 
 	public String getExternalId() {
 		return externalId;
@@ -116,5 +120,21 @@ public class ErpReturnDTO {
 
 	public void setDiscountPercentage(Double discountPercentage) {
 		this.discountPercentage = discountPercentage;
+	}
+
+	public String getPromotionCode() {
+		return promotionCode;
+	}
+
+	public void setPromotionCode(String promotionCode) {
+		this.promotionCode = promotionCode;
+	}
+
+	public String getConventionCode() {
+		return conventionCode;
+	}
+
+	public void setConventionCode(String conventionCode) {
+		this.conventionCode = conventionCode;
 	}
 }

@@ -387,9 +387,13 @@ the tickets received meanwhile show the promotion's code only. A store of 3.12.0
 "Regrouper les variantes dans l'écran de caisse" from the headoffice only once the stores are updated: a store of 3.12.0 does not know this setting
 and refuses it.
 
-## Upgrade from 3.13.0 to 3.13.1 (the licences of before, the printed badges)
+## Upgrade from 3.13.0 to 3.13.1 (the licences of before, the printed badges, two fields for Business Central)
 
 Why and what: `CHANGELOG.md`, 3.13.1; `modules/licensing.md`, "The old format". In any order between the headoffice and its stores.
+
+**At ZEN, install this build only after `promotionNo` and `conventionNo` are in the header of `salesOrders` and `salesReturnOrders`** of the Business Central the
+stores send to (read its `$metadata`). The same holds for ParaFendri's production Business Central. Without the two fields it refuses each ticket that has a
+promotion on the whole ticket or a convention, and the returns of such tickets: they stay in the store and are sent again at each run. EMTOP: nothing to check.
 1. Stop the application, back up the database.
 2. **The script before the WAR**: `db/3.13.1/update.sql`, the same command as above. It ends with "3.13.1: APP_VERSION is 3.13.1.".
 3. The 3.13.1 WAR of the installation's type and the 3.13.1 front (two texts about the badges; the front of 3.13.0 works too). Start.

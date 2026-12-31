@@ -35,6 +35,10 @@ public class ErpTicketDTO {
 	private BigDecimal totalAmountExcludingVat;
 	/** 3.1.1 (a ticket posted whole): its ticket-wide reduction including VAT, the discount plus the loyalty points spent. */
 	private BigDecimal ticketDiscountAmount;
+	/** 3.13.1: the code of the promotion on the whole ticket (each line has its own); null without one. */
+	private String promotionCode;
+	/** 3.13.1: the code of the convention whose card is on the ticket; null without one. */
+	private String conventionCode;
 
 	public String getExternalId() {
 		return externalId;
@@ -170,5 +174,21 @@ public class ErpTicketDTO {
 
 	public void setTicketDiscountAmount(BigDecimal ticketDiscountAmount) {
 		this.ticketDiscountAmount = ticketDiscountAmount;
+	}
+
+	public String getPromotionCode() {
+		return promotionCode;
+	}
+
+	public void setPromotionCode(String promotionCode) {
+		this.promotionCode = promotionCode;
+	}
+
+	public String getConventionCode() {
+		return conventionCode;
+	}
+
+	public void setConventionCode(String conventionCode) {
+		this.conventionCode = conventionCode;
 	}
 }

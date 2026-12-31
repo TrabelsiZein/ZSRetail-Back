@@ -56,6 +56,17 @@ public class ParafendriSalesOrder {
 	@JsonProperty("vatRegistrationNo")
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private String vatRegistrationNo;
+	/**
+	 * 3.13.1: the code of the promotion on the whole ticket; left out of the body without one, or when it
+	 * is longer than Business Central takes ({@code ParafendriMapper.CODE_MAX}). Each line keeps its own promotionNo.
+	 */
+	@JsonProperty("promotionNo")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String promotionNo;
+	/** 3.13.1: the code of the ticket's convention, in the header only; left out as promotionNo. */
+	@JsonProperty("conventionNo")
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	private String conventionNo;
 	@JsonProperty("salesOrderLines")
 	private List<Line> salesOrderLines = new ArrayList<>();
 

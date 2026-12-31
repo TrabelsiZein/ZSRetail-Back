@@ -161,6 +161,8 @@ class ReturnExportWholeReturnTest {
 		assertEquals(new BigDecimal("12.5"), dto.getLines().get(0).getDiscountPercentage());
 		assertEquals("P5", dto.getLines().get(0).getPromotionCode());
 		assertEquals("S02-T-1", dto.getLines().get(0).getOriginalSalesLineNumber());
+		assertNull(dto.getPromotionCode(), "3.13.1: the snapshot has no promotion of the whole ticket");
+		assertNull(dto.getConventionCode());
 
 		// The customer unknown here: the store's default customer
 		assertEquals("PASS", service.foreignCustomerCode("C999"));
@@ -194,6 +196,34 @@ class ReturnExportWholeReturnTest {
 		assertEquals("PROMO10", dto.getLines().get(1).getPromotionCode(), "the original sales line's promotion");
 		assertEquals(new BigDecimal("18.90756"), dto.getLines().get(0).getUnitPrice(), "HT, as stored");
 		assertNull(ret.getErpConflictAmount(), "3.6.0: posted now, nothing compared");
+	}
+
+	@Test
+	@DisplayName("3.13.1: a return carries its original ticket's promotion on the whole ticket and convention, by their"
+			+ " codes; a ticket without: null")
+	void headerCodes() {
+		com.digithink.zsretail.core.convention.repository.ConventionRepository conventions = mock(
+				com.digithink.zsretail.core.convention.repository.ConventionRepository.class);
+		when(conventions.findCodes(java.util.Collections.singletonList(7L)))
+				.thenReturn(java.util.Collections.singletonList(new Object[] { 7L, "STEG" }));
+		when(manager.pushReturn(any())).thenReturn(ErpOperationResult.success("CRV-000001"));
+		ReturnExportService service = service("parafendri");
+		service.setConventionRepository(conventions);
+		service.exportReturn(ret);
+		Promotion cart = new Promotion();
+		cart.setCode("PANIER10");
+		ret.getOriginalSalesHeader().setPromotion(cart);
+		ret.getOriginalSalesHeader().setConventionId(7L);
+		ret.setErpNo(null);
+		ret.setSynchronizationStatus(SynchronizationStatus.NOT_SYNCHED);
+		service.exportReturn(ret);
+
+		ArgumentCaptor<ErpReturnDTO> sent = ArgumentCaptor.forClass(ErpReturnDTO.class);
+		verify(manager, times(2)).pushReturn(sent.capture());
+		assertNull(sent.getAllValues().get(0).getPromotionCode());
+		assertNull(sent.getAllValues().get(0).getConventionCode());
+		assertEquals("PANIER10", sent.getAllValues().get(1).getPromotionCode());
+		assertEquals("STEG", sent.getAllValues().get(1).getConventionCode());
 	}
 
 	@Test
