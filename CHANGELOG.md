@@ -4,6 +4,17 @@ One section per product version, newest first. Every commit that changes behavio
 its line here, under the version of its branch. The screens are in `ZSRetail-Front/CHANGELOG.md`. The French notes shown
 in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql` from this file when a version is closed.
 
+## 3.14.0 — in progress (branch `release/3.14.0`, opened from `release/3.13.1` (c797ca56) on 2026-12-31)
+
+First topic: the ERP jobs of the stores managed from the headoffice.
+
+### DB script
+- `db/3.14.0/update.sql`: the version check (3.13.1 / 3.14.0), an empty `release-notes` section and `APP_VERSION` 3.14.0.
+  One script for the whole version: a step that needs the database adds its section there, never a file beside it.
+
+### Build
+- Version 3.14.0 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.14.0`.
+
 ## 3.13.1 — in progress (branch `release/3.13.1`, opened from tag `v3.13.0` on 2026-12-31)
 
 A hotfix of the licence for ZEN, the badges ParaFendri had already printed, and two header fields for the Business Central of ParaFendri and ZEN. The front 3.13.1 changes two texts only (what a badge code may be): the
