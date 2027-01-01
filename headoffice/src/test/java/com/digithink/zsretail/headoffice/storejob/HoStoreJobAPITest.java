@@ -698,9 +698,10 @@ class HoStoreJobAPITest {
 		assertEquals("WAITING", job(one, "IMPORT_CATALOGUE").get("run").get("state").asText(), "the run told is of the order before");
 	}
 
+	/** And one second: H2 rounds to the microsecond, and Windows may give the same time twice, so "exactly 15 minutes" could be read as less. */
 	private void sentMinutesAgo(int minutes) {
 		office.getBean(org.springframework.jdbc.core.JdbcTemplate.class).update("UPDATE ho_store_job_order SET sent_at = ?",
-				LocalDateTime.now().minusMinutes(minutes));
+				LocalDateTime.now().minusMinutes(minutes).minusSeconds(1));
 	}
 
 	@Test
