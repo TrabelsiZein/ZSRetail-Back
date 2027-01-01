@@ -18,6 +18,7 @@ import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.security.ApiRightsGuard;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.utils.ExportLimit;
+import com.digithink.zsretail.headoffice.service.ConsolidatedSalesService;
 import com.digithink.zsretail.headoffice.service.ConsolidatedSalesService.HistoryQuery;
 import com.digithink.zsretail.headoffice.service.HoNetworkVouchers;
 import com.digithink.zsretail.headoffice.service.HoReturnsExport;
@@ -36,17 +37,20 @@ public class HoListExportAPI {
 
 	static final String TICKETS = "read:admin-headoffice-tickets";
 	static final String RETURNS = "read:admin-headoffice-returns";
+	static final String SESSIONS = "read:admin-headoffice-sessions";
 
 	private final HoTicketsExport tickets;
 	private final HoReturnsExport returns;
 	private final HoNetworkVouchers vouchers;
+	private final ConsolidatedSalesService sales;
 	private final CurrentUserProvider users;
 
 	public HoListExportAPI(HoTicketsExport tickets, HoReturnsExport returns, HoNetworkVouchers vouchers,
-			CurrentUserProvider users) {
+			ConsolidatedSalesService sales, CurrentUserProvider users) {
 		this.tickets = tickets;
 		this.returns = returns;
 		this.vouchers = vouchers;
+		this.sales = sales;
 		this.users = users;
 	}
 
@@ -102,6 +106,15 @@ public class HoListExportAPI {
 	public ResponseEntity<?> vouchers(@RequestParam(required = false) Long storeId,
 			@RequestParam(required = false) String status, @RequestParam(required = false) String number) {
 		return file(HoVoucherHoldsAPI.READ, () -> rows(vouchers.export(storeId, status, number, ExportLimit.MAX_ROWS)));
+	}
+
+	/** The list's rows. */
+	@GetMapping("/sessions/export")
+	public ResponseEntity<?> sessions(@RequestParam(required = false) Long storeId,
+			@RequestParam(required = false) String dateFrom, @RequestParam(required = false) String dateTo,
+			@RequestParam(required = false) String sessionNumber, @RequestParam(required = false) String status) {
+		return file(SESSIONS, () -> rows(sales.sessionsExport(
+				HistoryQuery.of(null, null, storeId, dateFrom, dateTo, sessionNumber, status, null), ExportLimit.MAX_ROWS)));
 	}
 
 	private static Map<String, List<?>> rows(List<?> rows) {

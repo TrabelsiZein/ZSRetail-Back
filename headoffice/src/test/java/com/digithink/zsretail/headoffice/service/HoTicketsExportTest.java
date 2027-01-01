@@ -377,7 +377,7 @@ class HoTicketsExportTest {
 	@DisplayName("The addresses: 403 without the page's right, 400 for a date it cannot read, else the rows, the convention kept")
 	void address() {
 		CurrentUserProvider users = mock(CurrentUserProvider.class);
-		HoListExportAPI api = new HoListExportAPI(export, null, null, users);
+		HoListExportAPI api = new HoListExportAPI(export, null, null, null, users);
 		assertEquals(403, api.tickets(null, null, null, null, null, null, null).getStatusCodeValue());
 		assertEquals(403, api.ticketLines(null, null, null, null, null, null, null).getStatusCodeValue());
 

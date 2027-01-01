@@ -11,7 +11,7 @@ with the store always in the first two columns. The store's own Tickets page has
 | Tickets with lines | `GET /admin/headoffice/tickets/lines/export` | the same | step 2, built |
 | Tickets with lines, of a store | `GET /sales-header/history/lines/export` | `read:tickets-history` | step 3, built |
 | Network vouchers, and their uses | `GET /admin/headoffice/vouchers/export` | `read:admin-headoffice-vouchers` | step 4, built |
-| Sessions | | | step 5 |
+| Sessions | `GET /admin/headoffice/sessions/export` | `read:admin-headoffice-sessions` | step 5, built |
 | Store orders, Loyalty transactions, ERP invoices | | | step 6 |
 
 ## Rules
@@ -84,6 +84,22 @@ list), then the dates of their original tickets by blocks of 1,000 numbers.
 - "Retours avec lignes": the return (store, n°, date, type, status, original ticket and its store, cashier, session), then the item, its seller,
   quantity, unit prices, totals and the line's note. The copies of the returns carry no VAT rate nor discount by line.
 
+## The sessions
+
+`ConsolidatedSalesService.sessionsExport`: **the list's own rows** (`sessionRow`), for every session of its filters
+(`HoSessionRepository.LIST_FILTERS`, shared with the list).
+
+- Columns: store code and name, n°, cashier, status, opened, closed, opening cash, number and total of the sales, number and total of the
+  returns, the cashier's count, the responsible's count, their two differences, finally closed by and on, notes (only when a row has one).
+- **Each of them is on the page for the same user**, in the list or in the details a click opens. The list shows one difference (the
+  responsible's, else the cashier's), the file both. What else the back end sends (date received, returns in cash) is not in the file.
+- The amounts of a session not finally closed are in the file **as on the page**: the headoffice hides them from nobody (open point,
+  `docs/roadmap/open-points.md`). If the page hides them one day, this address must too.
+- A difference is empty when nothing is counted, and when the store did not send the expected values of its scanned tickets. It cannot be
+  found again from the other columns alone: cash movements, returns in cash, scanned tickets and exchange credits are in it.
+- Read: a count, the sessions, then **each total in one query for all of them** (sales, exchange credits, returns, scanned tickets), not by
+  blocks: no index starts with the session number, so each block would read the whole tickets table again.
+
 ## The network's vouchers
 
 One file, two sheets (`HoNetworkVouchers.export`): **the page's own rows**, each with its uses, for every voucher of the filters. The button
@@ -106,4 +122,4 @@ is on the tab "Bons" only, not on "Réservations non confirmées".
 2. Front: its columns in `libs/list-exports.js`, their labels in `admin.listExports.cols`, the mixin `libs/list-export-mixin.js`
    (`exportList`, `exporting`) and `<excel-export-button>` in the page's `extra-actions` (`choices`: a menu of files): disabled with a spinner while the file is prepared.
 
-Tests: `HoReturnsExportTest`, `HoTicketsExportTest`, `HoVouchersExportTest`, `TicketsHistoryExportTest` (H2, the real queries), `TicketLinesExportAPITest`, `ApiRightsGuardTest`, `ApiRightsListTest`; front `tools/list-exports-check.mjs`.
+Tests: `HoReturnsExportTest`, `HoTicketsExportTest`, `HoVouchersExportTest`, `HoSessionsExportTest`, `TicketsHistoryExportTest` (H2, the real queries), `TicketLinesExportAPITest`, `ApiRightsGuardTest`, `ApiRightsListTest`; front `tools/list-exports-check.mjs`.

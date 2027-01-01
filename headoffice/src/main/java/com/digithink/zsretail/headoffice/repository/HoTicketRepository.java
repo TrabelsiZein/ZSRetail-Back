@@ -24,6 +24,11 @@ public interface HoTicketRepository extends _BaseRepository<HoTicket, Long> {
 	/** Before {@link #LIST_FILTERS} when a convention is chosen, never optional ({@link #searchByConvention}). */
 	String CONVENTION_FILTER = "t.conventionCode = :conventionCode and ";
 
+	/** A payment p of a ticket t that is an exchange's credit: {@link #exchangeCreditsBySession} says why it is read so. */
+	String EXCHANGE_CREDIT = "t.exchangeReturnNumber is not null and p.lineNo = 1"
+			+ " and not exists (select r.id from HoReturn r where r.store.id = t.store.id"
+			+ " and r.returnNumber = t.exchangeReturnNumber and coalesce(r.totalReturnAmount, 0.0) <= 0.0)";
+
 	Optional<HoTicket> findByStoreIdAndSalesNumber(Long storeId, String salesNumber);
 
 	/**
@@ -110,9 +115,7 @@ public interface HoTicketRepository extends _BaseRepository<HoTicket, Long> {
 	 */
 	@Query("select t.store.id, t.sessionNumber, p.id, p.amount from HoTicketPayment p join p.ticket t"
 			+ " where t.store.id in :storeIds and t.sessionNumber in :sessionNumbers and t.status in :statuses"
-			+ " and t.exchangeReturnNumber is not null and p.lineNo = 1"
-			+ " and not exists (select r.id from HoReturn r where r.store.id = t.store.id"
-			+ " and r.returnNumber = t.exchangeReturnNumber and coalesce(r.totalReturnAmount, 0.0) <= 0.0)")
+			+ " and " + EXCHANGE_CREDIT)
 	List<Object[]> exchangeCreditsBySession(@Param("storeIds") Collection<Long> storeIds,
 			@Param("sessionNumbers") Collection<String> sessionNumbers, @Param("statuses") Collection<String> statuses);
 

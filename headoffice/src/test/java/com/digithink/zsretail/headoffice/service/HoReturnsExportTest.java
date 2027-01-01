@@ -289,7 +289,7 @@ class HoReturnsExportTest {
 	@DisplayName("The address: 403 without the page's right, 409 above the limit, 400 for a date it cannot read, else the rows")
 	void address() {
 		CurrentUserProvider users = mock(CurrentUserProvider.class);
-		HoListExportAPI api = new HoListExportAPI(null, export, null, users);
+		HoListExportAPI api = new HoListExportAPI(null, export, null, null, users);
 		ResponseEntity<?> refused = api.returns(null, null, null, null, null, null);
 		assertEquals(403, refused.getStatusCodeValue());
 		assertEquals("RIGHT_MISSING", ((Map<?, ?>) refused.getBody()).get("code"));
@@ -307,7 +307,7 @@ class HoReturnsExportTest {
 		when(huge.countList(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any(),
 				org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
 				org.mockito.ArgumentMatchers.any())).thenReturn(93_000L);
-		ResponseEntity<?> tooMany = new HoListExportAPI(null, new HoReturnsExport(huge, null, null, null), null, users).returns(null, null, null,
+		ResponseEntity<?> tooMany = new HoListExportAPI(null, new HoReturnsExport(huge, null, null, null), null, null, users).returns(null, null, null,
 				null, null, null);
 		assertEquals(409, tooMany.getStatusCodeValue());
 		assertEquals("{total=93000, max=50000}", ((Map<?, ?>) tooMany.getBody()).get("params").toString());

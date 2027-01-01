@@ -230,7 +230,7 @@ class HoVouchersExportTest {
 	@DisplayName("The address: 403 without the page's right, 409 above the limit, else the rows")
 	void address() {
 		CurrentUserProvider users = mock(CurrentUserProvider.class);
-		HoListExportAPI api = new HoListExportAPI(null, null, vouchers, users);
+		HoListExportAPI api = new HoListExportAPI(null, null, vouchers, null, users);
 		ResponseEntity<?> refused = api.vouchers(null, null, null);
 		assertEquals(403, refused.getStatusCodeValue());
 		assertEquals("RIGHT_MISSING", ((Map<?, ?>) refused.getBody()).get("code"));
@@ -242,7 +242,7 @@ class HoVouchersExportTest {
 
 		HoVoucherRepository huge = mock(HoVoucherRepository.class);
 		when(huge.countList(any(), any(), any())).thenReturn(93_000L);
-		ResponseEntity<?> tooMany = new HoListExportAPI(null, null, new HoNetworkVouchers(huge, null, null), users)
+		ResponseEntity<?> tooMany = new HoListExportAPI(null, null, new HoNetworkVouchers(huge, null, null), null, users)
 				.vouchers(null, null, null);
 		assertEquals(409, tooMany.getStatusCodeValue());
 		assertTrue(tooMany.getBody().toString().contains("total=93000"));
