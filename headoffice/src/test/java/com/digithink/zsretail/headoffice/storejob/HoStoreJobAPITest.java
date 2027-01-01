@@ -573,12 +573,173 @@ class HoStoreJobAPITest {
 		assertEquals(200, api().history(0, 50, null, null, new ChangeFilter()).getStatusCodeValue());
 		for (ResponseEntity<?> write : Arrays.asList(api().enabled("IMPORT_CATALOGUE", on(to(one), true)),
 				api().schedule("IMPORT_CATALOGUE", at(to(one), NIGHTLY)), api().enabledAgain("IMPORT_CATALOGUE", to(one)),
-				api().scheduleAgain("IMPORT_CATALOGUE", to(one)), api().copy(to(one)))) {
+				api().scheduleAgain("IMPORT_CATALOGUE", to(one)), api().copy(to(one)), api().run("IMPORT_CATALOGUE", to(one)))) {
 			assertEquals("403 FORBIDDEN", refused(write));
 		}
 		when(users.currentUserHasPermission(anyString())).thenReturn(false);
 		assertEquals("403 FORBIDDEN", refused(api().list()));
 		assertEquals("403 FORBIDDEN", refused(api().history(0, 50, null, null, new ChangeFilter())));
+	}
+
+	private String cannotRun(Store store, String job) {
+		JsonNode reason = job(store, job).get("cannotRun");
+		return reason.isNull() ? null : reason.asText();
+	}
+
+	@Test
+	@DisplayName("Run now: one store, its order alone, no state of the store, one line of history; a second one refused while the first is"
+			+ " waiting or running; its result, and a refusal, shown")
+	void runNow() {
+		Store one = open("S1", 25);
+		Store two = open("S2", 7);
+		assertNull(cannotRun(one, "IMPORT_CATALOGUE"));
+		assertTrue(job(one, "IMPORT_CATALOGUE").get("run").isNull());
+		Form preview = to(one);
+		preview.setPreview(true);
+		assertEquals("S1 now", sent(ok(api().run("IMPORT_CATALOGUE", preview))));
+		assertEquals(0, actions());
+
+		assertEquals("S1 now", sent(ok(api().run("IMPORT_CATALOGUE", to(one)))));
+		assertEquals(Collections.singletonMap("IMPORT_CATALOGUE.run", "now"), pulled(one));
+		assertTrue(pulled(two).isEmpty());
+		assertEquals("UP_TO_DATE", shown(one).get("state").asText());
+		JsonNode run = job(one, "IMPORT_CATALOGUE").get("run");
+		assertEquals("WAITING", run.get("state").asText());
+		assertEquals("zen", run.get("sentBy").asText());
+		assertEquals("409 RUN_ASKED", refused(api().run("IMPORT_CATALOGUE", to(one))));
+		JsonNode row = history(null, null, new ChangeFilter()).get("rows").get(0);
+		assertEquals("RUN", row.get("action").asText());
+		assertEquals("IMPORT_CATALOGUE", row.get("job").asText());
+		assertEquals("S1 now", sent(row));
+		assertEquals(1, actions());
+
+		HeadOfficeHeartbeatDTO.OrderedRun ordered = new HeadOfficeHeartbeatDTO.OrderedRun();
+		ordered.setRevision(revision(one, "IMPORT_CATALOGUE.run"));
+		ordered.setState("RUNNING");
+		ordered(one, ordered, null);
+		assertEquals("RUNNING", job(one, "IMPORT_CATALOGUE").get("run").get("state").asText());
+		assertEquals("409 RUN_ASKED", refused(api().run("IMPORT_CATALOGUE", to(one))));
+		ordered.setState("DONE");
+		ordered.setAt("2027-01-01T10:00:00");
+		ordered.setStatus("ERROR: no answer");
+		ordered.setWaiting(3L);
+		ordered(one, ordered, null);
+		run = job(one, "IMPORT_CATALOGUE").get("run");
+		assertEquals("DONE ERROR: no answer 3 2027-01-01T10:00:00", run.get("state").asText() + " " + run.get("status").asText() + " "
+				+ run.get("waiting").asInt() + " " + run.get("at").asText());
+		ordered.setState("INTERRUPTED");
+		ordered(one, ordered, null);
+		assertEquals("INTERRUPTED", job(one, "IMPORT_CATALOGUE").get("run").get("state").asText());
+
+		ok(api().run("IMPORT_CATALOGUE", to(one)));
+		ordered(one, ordered, new HeadOfficeHeartbeatDTO.Refusal("ALREADY_RUNNING", "already running", null));
+		run = job(one, "IMPORT_CATALOGUE").get("run");
+		assertEquals("REFUSED ALREADY_RUNNING", run.get("state").asText() + " " + run.get("reason").asText());
+		assertEquals("UP_TO_DATE", shown(one).get("state").asText(), "a run refused is no value refused");
+		assertNull(cannotRun(one, "IMPORT_CATALOGUE"));
+	}
+
+	/** The store received the last order to run its catalogue and tells where it is. */
+	private void ordered(Store store, HeadOfficeHeartbeatDTO.OrderedRun run, HeadOfficeHeartbeatDTO.Refusal refusal) {
+		HeadOfficeHeartbeatDTO.StoreJobs told = told(values("IMPORT_CATALOGUE", true));
+		told.getReceived().put("IMPORT_CATALOGUE.run", revision(store, "IMPORT_CATALOGUE.run"));
+		if (refusal != null) {
+			told.getRefused().put("IMPORT_CATALOGUE.run", refusal);
+		}
+		told.setOrdered(Collections.singletonMap("IMPORT_CATALOGUE", run));
+		jobs().reported(store.getId(), told, null);
+	}
+
+	@Test
+	@DisplayName("Run now, an export: only once confirmed with its documents, whatever its schedule")
+	void runAnExport() {
+		Store one = store("S1", "3.14.0");
+		Map<String, String> values = values("EXPORT_TICKETS", true);
+		values.put("EXPORT_TICKETS.schedule", "0 0 0 1 1 *");
+		tell(one, values, 25);
+		ResponseEntity<?> answer = api().run("EXPORT_TICKETS", to(one));
+		assertEquals("409 CONFIRM_EXPORT", refused(answer));
+		JsonNode params = JSON.valueToTree(answer.getBody()).get("params");
+		assertEquals(25, params.get("documents").asInt());
+		assertFalse(params.get("stores").get(0).has("notBefore"), "it runs now");
+		Form preview = to(one);
+		preview.setPreview(true);
+		JsonNode line = ok(api().run("EXPORT_TICKETS", preview)).get("sent").get(0);
+		assertEquals(25, line.get("waiting").asInt());
+		assertFalse(line.has("notBefore"));
+		assertTrue(pulled(one).isEmpty());
+		assertEquals(0, actions());
+		ok(api().run("EXPORT_TICKETS", confirmed(to(one))));
+		assertEquals("now", pulled(one).get("EXPORT_TICKETS.run"));
+		assertEquals(25, history(null, null, new ChangeFilter()).get("rows").get(0).get("stores").get(0).get("waiting").asInt());
+	}
+
+	@Test
+	@DisplayName("Run now expires 15 minutes after it was sent, by the head office's clock: not given to the store any more, shown so, and"
+			+ " another can be asked; told received since, it is corrected. The other orders never expire")
+	void runExpired() {
+		Store one = open("S1", 0);
+		ok(api().run("IMPORT_CATALOGUE", to(one)));
+		ok(api().schedule("IMPORT_CATALOGUE", at(to(one), NIGHTLY)));
+		sentMinutesAgo(14);
+		assertEquals("now", pulled(one).get("IMPORT_CATALOGUE.run"));
+		assertEquals("WAITING", job(one, "IMPORT_CATALOGUE").get("run").get("state").asText());
+		sentMinutesAgo(15);
+		assertEquals(Collections.singletonMap("IMPORT_CATALOGUE.schedule", NIGHTLY), pulled(one));
+		assertEquals("EXPIRED", job(one, "IMPORT_CATALOGUE").get("run").get("state").asText());
+		assertNull(cannotRun(one, "IMPORT_CATALOGUE"));
+		HeadOfficeHeartbeatDTO.OrderedRun ordered = new HeadOfficeHeartbeatDTO.OrderedRun();
+		ordered.setRevision(revision(one, "IMPORT_CATALOGUE.run"));
+		ordered.setState("RUNNING");
+		ordered(one, ordered, null);
+		assertEquals("RUNNING", job(one, "IMPORT_CATALOGUE").get("run").get("state").asText());
+		ordered.setState("DONE");
+		ordered(one, ordered, null);
+		ok(api().run("IMPORT_CATALOGUE", to(one)));
+		assertEquals("now", pulled(one).get("IMPORT_CATALOGUE.run"));
+		assertEquals("WAITING", job(one, "IMPORT_CATALOGUE").get("run").get("state").asText(), "the run told is of the order before");
+	}
+
+	private void sentMinutesAgo(int minutes) {
+		office.getBean(org.springframework.jdbc.core.JdbcTemplate.class).update("UPDATE ho_store_job_order SET sent_at = ?",
+				LocalDateTime.now().minusMinutes(minutes));
+	}
+
+	@Test
+	@DisplayName("Run now refused, and the page told why before: every store, a store offline, inactive, too old or without the job, the job"
+			+ " off, or being turned off")
+	void runRefused() {
+		Store one = open("S1", 0);
+		assertEquals("400 TARGET_REQUIRED", refused(api().run("IMPORT_CATALOGUE", toAll())));
+		assertEquals("400 TARGET_REQUIRED", refused(api().run("IMPORT_CATALOGUE", new Form())));
+		Form both = to(one);
+		both.setAllStores(true);
+		assertEquals("400 TARGET_REQUIRED", refused(api().run("IMPORT_CATALOGUE", both)));
+		assertEquals("409 JOB_ABSENT", refused(api().run("IMPORT_CUSTOMERS", to(one))));
+		assertEquals("409 TOO_OLD", refused(api().run("IMPORT_CATALOGUE", to(store("S2", "3.13.1")))));
+		assertEquals("JOB_OFF", cannotRun(one, "EXPORT_TICKETS"));
+		assertEquals("409 JOB_OFF", refused(api().run("EXPORT_TICKETS", confirmed(to(one)))));
+		ok(api().enabled("EXPORT_TICKETS", confirmed(on(to(one), true))));
+		assertEquals("JOB_OFF", cannotRun(one, "EXPORT_TICKETS"), "not on there yet");
+
+		Store closed = open("S3", 0);
+		closed.setActive(false);
+		office.getBean(StoreRepository.class).save(closed);
+		assertEquals("STORE_INACTIVE", cannotRun(closed, "IMPORT_CATALOGUE"));
+		assertEquals("409 STORE_INACTIVE", refused(api().run("IMPORT_CATALOGUE", to(closed))));
+		Store silent = open("S4", 0);
+		assertTrue(shown(silent).get("online").asBoolean());
+		silent.setLastContact(LocalDateTime.now().minusSeconds(545)); // headoffice.offline-after-seconds: 540
+		office.getBean(StoreRepository.class).save(silent);
+		assertFalse(shown(silent).get("online").asBoolean());
+		assertEquals("OFFLINE", cannotRun(silent, "IMPORT_CATALOGUE"));
+		assertEquals("409 OFFLINE", refused(api().run("IMPORT_CATALOGUE", to(silent))));
+
+		ok(api().enabled("IMPORT_CATALOGUE", on(to(one), false)));
+		assertEquals("JOB_OFF", cannotRun(one, "IMPORT_CATALOGUE"), "off as soon as the store gets the order");
+		assertEquals("409 JOB_OFF", refused(api().run("IMPORT_CATALOGUE", to(one))));
+		assertEquals(0, office.getBean(HoStoreJobOrderRepository.class).findAll().stream().filter(order -> order.getCode().endsWith(".run"))
+				.count());
 	}
 
 	@Test

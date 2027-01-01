@@ -1,5 +1,6 @@
 package com.digithink.zsretail.headoffice.storejob;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.Comparator;
@@ -17,6 +18,7 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -30,10 +32,13 @@ import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatAnswerDTO;
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
 import com.digithink.zsretail.core.link.dto.StoreSettingDTO;
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
+import com.digithink.zsretail.core.storejob.StoreJobOrder;
+import com.digithink.zsretail.headoffice.enumeration.StoreStatus;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.repository.StoreRepository;
 import com.digithink.zsretail.headoffice.service.CopiesDownFeed;
 import com.digithink.zsretail.headoffice.service.DownDomainProvider;
+import com.digithink.zsretail.headoffice.service.StoreService;
 import com.digithink.zsretail.headoffice.service.StoreTargets;
 import com.digithink.zsretail.headoffice.storejob.model.HoStoreJobOrder;
 import com.digithink.zsretail.headoffice.storejob.model.HoStoreJobReport;
@@ -47,7 +52,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 /**
  * 3.14.0: the link of a head office with the ERP jobs of its stores (docs/modules/store-jobs.md): what each store tells, kept; the last
  * order of each value of each store, on the copies down STORE_JOBS. Each order is for one store. Nothing is ever sent by itself: a new
- * store has no order. What may be sent, and to whom: {@link HoStoreJobActions}.
+ * store has no order. An order to run a job is given for {@link #RUN_LASTS} only. What may be sent, and to whom:
+ * {@link HoStoreJobActions}.
  */
 @Service
 @ConditionalOnInstallation(Installation.STORE_JOBS)
@@ -56,12 +62,18 @@ public class HoStoreJobs implements DownDomainProvider {
 	private static final Logger log = LoggerFactory.getLogger(HoStoreJobs.class);
 	private static final ObjectMapper MAPPER = new ObjectMapper();
 
+	/** From the order to run a job, by this application's clock alone: a store that comes for it later is not given it. */
+	static final Duration RUN_LASTS = Duration.ofMinutes(15);
+
 	private final HoStoreJobOrderRepository orders;
 	private final HoStoreJobReportRepository reports;
 	private final StoreRepository stores;
 	private final TransactionTemplate transaction;
 	/** Looked up at the call: the feed itself collects the providers, this one included. */
 	private final Supplier<CopiesDownFeed> feed;
+	/** Offline as on the Stores page. */
+	@Value("${headoffice.offline-after-seconds:" + StoreService.DEFAULT_OFFLINE_AFTER_SECONDS + "}")
+	private long offlineAfterSeconds = StoreService.DEFAULT_OFFLINE_AFTER_SECONDS;
 
 	public HoStoreJobs(HoStoreJobOrderRepository orders, HoStoreJobReportRepository reports, StoreRepository stores,
 			ObjectProvider<CopiesDownFeed> feed, PlatformTransactionManager transactions) {
@@ -77,9 +89,16 @@ public class HoStoreJobs implements DownDomainProvider {
 		Map<Long, List<HoStoreJobOrder>> sent = orders.findAll().stream().collect(Collectors.groupingBy(HoStoreJobOrder::getStoreId));
 		Map<Long, HoStoreJobReport> told = reports.findAll().stream()
 				.collect(Collectors.toMap(HoStoreJobReport::getStoreId, Function.identity()));
+		LocalDateTime now = LocalDateTime.now();
 		return stores.findAll().stream().sorted(Comparator.comparing(Store::getCode))
-				.map(store -> new StoreJobsState(store, sent.getOrDefault(store.getId(), Collections.emptyList()), told.get(store.getId())))
+				.map(store -> new StoreJobsState(store, sent.getOrDefault(store.getId(), Collections.emptyList()), told.get(store.getId()),
+						StoreService.statusOf(store, now, offlineAfterSeconds) == StoreStatus.ONLINE, now))
 				.collect(Collectors.toList());
+	}
+
+	/** An order to run a job that no store is given any more. */
+	static boolean expired(HoStoreJobOrder order, LocalDateTime now) {
+		return StoreJobOrder.isRun(order.getCode()) && !now.isBefore(order.getSentAt().plus(RUN_LASTS));
 	}
 
 	// ─── The orders ──────────────────────────────────────────────────
@@ -191,11 +210,13 @@ public class HoStoreJobs implements DownDomainProvider {
 		return DataDomain.STORE_JOBS;
 	}
 
+	/** Without the expired runs: the feed says them removed, and the store does nothing for them. */
 	@Override
 	public Map<String, JsonNode> load(Store store, List<String> codes) {
+		LocalDateTime now = LocalDateTime.now();
 		Map<String, JsonNode> records = new HashMap<>();
-		orders.findByStoreIdAndCodeIn(store.getId(), codes).forEach(order -> records.put(order.getCode(),
-				MAPPER.valueToTree(new StoreSettingDTO(order.getCode(), order.getValue(), order.getRevision()))));
+		orders.findByStoreIdAndCodeIn(store.getId(), codes).stream().filter(order -> !expired(order, now)).forEach(order -> records.put(
+				order.getCode(), MAPPER.valueToTree(new StoreSettingDTO(order.getCode(), order.getValue(), order.getRevision()))));
 		return records;
 	}
 

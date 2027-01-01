@@ -31,7 +31,9 @@ public class HoStoreJobChange {
 	public enum Action {
 		SWITCHED_ON, SWITCHED_OFF, SCHEDULED, SENT_AGAIN,
 		/** The jobs of another store. */
-		COPIED
+		COPIED,
+		/** One run now, in one store. */
+		RUN
 	}
 
 	@Id

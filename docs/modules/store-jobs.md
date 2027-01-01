@@ -5,13 +5,13 @@ store may still change them on its own page: **the last change wins**, nothing i
 the headoffice (absent: false): no address, no right, and the stores are not asked for their jobs. A store has no line to write.
 
 Built: step 1 (the store's own jobs, `erp-sync.md`, "A job changed while jobs run"), step 2 (the store tells its jobs and applies the
-orders), step 3 (the headoffice: its tables, API, rights and switch) and step 4 (its page, "The page" below). **Not built yet**: the
-Stores page (5), "Run now" from there (6).
+orders), step 3 (the headoffice: its tables, API, rights and switch), step 4 (its page, "The page" below) and step 6 (one run now of one job
+of one store, "Run now" below). **Not built yet**: the Stores page (5).
 
 ## The rules
 
 1. Nothing is sent by itself to a store, a new one neither.
-2. An order is for one value of one job: on or off, or its schedule. It is applied with the locked change of the store's own page
+2. An order is for one value of one job: on or off, or its schedule (one run now is not a value: "Run now"). It is applied with the locked change of the store's own page
    (`ErpSyncJobService.changeByHeadOffice`), so an order that arrives during a run stays. A job off has no next run.
 3. Each value that really changes writes `ERP_JOB_CHANGED`, "changée par le headoffice", before and after. A value the job already has:
    nothing written, no event, its next run stays.
@@ -35,8 +35,9 @@ milliseconds, always growing. `core.storejob.StoreJobOrder` reads it for both si
 |---|---|
 | `EXPORT_TICKETS.enabled` (any `ErpSyncJobType`) | `true` / `false` |
 | `EXPORT_TICKETS.schedule` | a cron of 6 fields that comes one day, 64 characters at most |
+| `EXPORT_TICKETS.run` | `now`: one run ("Run now") |
 
-In a page the schedules are applied before the on / off: a job turned on never runs with its old schedule.
+In a page the schedules are applied before the on / off: a job turned on never runs with its old schedule; the runs last.
 
 Refused, nothing written, told with its reason and not tried again until a new order (`StoreJobRefusal`, params `{job, value}`):
 
@@ -46,8 +47,27 @@ Refused, nothing written, told with its reason and not tried again until a new o
 | `JOB_ABSENT` | a job of this version, without a row in this store |
 | `NO_ERP` | a store without an ERP |
 | `WRONG_VALUE`, `WRONG_SCHEDULE` | as above |
-| `NEW_DATABASE` | rule 7 |
+| `NEW_DATABASE` | rule 7 (not for a run) |
+| `JOB_OFF` | a run: the job is off in the store when the order arrives |
+| `ALREADY_RUNNING` | a run: the job is running (its schedule, the store's button) |
 | `TECHNICAL_ERROR` | the database refused: tried again at each heartbeat |
+
+## Run now (step 6)
+
+One run of one job in one store, only when the job is on. Never of every store.
+
+- **The store runs it as its own button does**, and never twice at the same time: `core.erp.service.ErpJobRuns`, one turn per job for the schedule, the
+  button and the headoffice (`erp-sync.md`, "One run at a time"). The schedule stays; the next run counts from the end of this one, as after the button.
+- **Never in the thread of the link**: each ordered run has its own (`erp-ordered-run`). The heartbeat and the copies go on during a long run.
+- **Once.** `RUNNING` is written in `hol_down_record` before the run starts. The same order again: nothing. The store stopped during the run:
+  `INTERRUPTED`, what was done is not known, and this order never runs it again.
+- **Told at once**: "running" with the heartbeat that follows the order; the result by a heartbeat asked for at the end (`LinkJobScheduler.runSoon`, at most
+  one a minute for each job of the link: a second result in the same minute comes within the next one).
+- **It expires 15 minutes after it was sent**, by the headoffice's clock alone (`HoStoreJobs.RUN_LASTS`): the store is not given it any more, whatever its own
+  clock says. An order the store took just before is corrected on the page as soon as the store tells it.
+- **An export**: confirmed first, with the number of documents waiting. They are counted again after the run and sent with its result. Some still wait: the
+  page says to open "Communications ERP" in the store, where each document the ERP refused has its line and its message. A failure before the call to the
+  ERP (the document could not be built) is in the store's log only.
 
 ## The heartbeat
 
@@ -59,10 +79,11 @@ The store's `storeJobs`:
 
 | Field | When |
 |---|---|
-| `mark`, `values` (the codes above), `runs` (`{job: {at, status}}`, the store's clock), `erp`, `schedulerOn` (`erp.sync.enabled`), `received`, `refused` | only when the mark differs from the headoffice's: a change, an order handled, a run. About 1 KB |
+| `mark`, `values` (on or off and the schedule of each job), `runs` (`{job: {at, status}}`, the store's clock), `erp`, `schedulerOn` (`erp.sync.enabled`), `received`, `refused`, `ordered` (`{job: {revision, state, at, status, waiting}}`, the last run asked for by the headoffice: `RUNNING`, `DONE`, `INTERRUPTED`) | only when the mark differs from the headoffice's: a change, an order handled, a run. About 1 KB |
 | `waiting` `{EXPORT_TICKETS: 5, ...}` | each time; without `mark`, the headoffice keeps the jobs it has |
 
-After an order the store sends another heartbeat at once; after a run or a change of its own page, with the next one.
+After an order, and at the end of a run the headoffice asked for, the store sends another heartbeat at once; after any other run or a change of its own
+page, with the next one.
 
 **Documents waiting**: one count per export (`ErpExportJob.waiting`), the condition of the export's own search. Native, `NOLOCK` (a run keeps
 its rows locked to its end), 5 seconds at most, left out when it fails. The tickets have a filtered index (`ix_sales_header_erp_waiting`,
@@ -96,6 +117,7 @@ Rights, given to ADMIN with the switch only: `read:admin-headoffice-store-jobs`,
 | `PUT /{job}/enabled` | target, `enabled`, `confirmed` | on or off; the schedule stays |
 | `PUT /{job}/schedule` | target, `schedule`, `gapMinutes` | the schedule; on or off stays |
 | `POST /{job}/enabled/send-again`, `POST /{job}/schedule/send-again` | target, `confirmed` | the last value sent to each store, once more |
+| `POST /{job}/run` | `storeId`, `confirmed` | one run now ("Run now"); `allStores`: refused |
 | `POST /copy` | `fromStoreId`, `storeId` | on or off and the schedule of each job both stores have, as the first one last told them. **Never an export**, nor the two jobs the page hides; the hours are copied as they are |
 
 **Seen before it is sent.** Every write takes `preview: true`: the same answer (`sent`, with the hour of each store and the documents waiting, and
@@ -107,7 +129,7 @@ at a time; refused, nothing is sent nor written in the history. A value the stor
 old, and it changes nothing there.
 
 **An export is turned on only once confirmed** (`EXPORT_TICKETS`, `EXPORT_RETURNS`, `EXPORT_SESSIONS`, `POST_STORE_ORDERS`), for one store,
-for all, and when "on" is sent again. Without `confirmed: true`: 409 `CONFIRM_EXPORT` `{job, documents, stores: [{storeId, code, name,
+for all, and when "on" is sent again; and before it is run now. Without `confirmed: true`: 409 `CONFIRM_EXPORT` `{job, documents, stores: [{storeId, code, name,
 enabled, schedule, notBefore, waiting, waitingAt}]}`. `documents` is the sum of what the stores last counted; `waiting` null: not counted (always so
 for `POST_STORE_ORDERS`), so the sum may be too small. Turning one off, or changing its schedule, asks nothing.
 
@@ -132,6 +154,7 @@ Refusals `{error, code, params}`, 403 `FORBIDDEN` `{right}`:
 | `TARGET_REQUIRED`, `WRONG_VALUE`, `WRONG_SCHEDULE`, `WRONG_GAP`, `GAP_TOO_LARGE`, `SAME_STORE` (400) | the request |
 | `UNKNOWN_STORE`, `UNKNOWN_JOB` (404) | |
 | `STORE_INACTIVE`, `NOT_CONNECTED`, `TOO_OLD`, `NOT_TOLD`, `NO_ERP`, `JOB_ABSENT`, `NEVER_SENT` (409) | one store: it cannot be sent this. Every store: it is in `skipped` with this reason (an inactive one is not named) |
+| `OFFLINE`, `JOB_OFF`, `RUN_ASKED`, `STORE_INACTIVE` (409) | a run: the job's `cannotRun` |
 | `NO_STORE` `{job, skipped}`, `NOTHING_TO_COPY`, `CONFIRM_EXPORT`, `STORES_CHANGED` (409) | |
 
 ### The state of a store
@@ -140,7 +163,21 @@ Refusals `{error, code, params}`, 403 `FORBIDDEN` `{right}`:
 `REFUSED`, `DIFFERENT` (the store changed one since), `WAITING` (not received yet), `UP_TO_DATE` (all applied, or none ever sent), the
 first one that is true. Each job has its two orders (`enabledOrder`, `scheduleOrder`: value, when, by whom, `APPLIED` / `WAITING` /
 `REFUSED` with its reason / `DIFFERENT`), null when none was sent. `schedulerOn` false: `erp.sync.enabled` is not true in the store's
-file, no job runs by itself there.
+file, no job runs by itself there. `online`: as on the Stores page (`headoffice.offline-after-seconds`).
+
+A run says nothing of the state of the store. Each job has the last one asked for, `run` (when, by whom, null when none was):
+
+| `run.state` | |
+|---|---|
+| `WAITING` | not received yet, for 15 minutes |
+| `RUNNING` | |
+| `DONE` | `at` (the store's clock), `status` (`SUCCESS`, `WARNING: ...`, `ERROR: ...`), `waiting` (an export: what still waits; null: not counted) |
+| `REFUSED` | `reason` |
+| `EXPIRED` | not received in time |
+| `INTERRUPTED` | the store stopped before the end |
+
+and `cannotRun`, why it cannot be run now from here (null: it can): `STORE_INACTIVE`, `JOB_ABSENT`, `OFFLINE`, `JOB_OFF` (off in the store as it last told, or an
+order to turn it off on its way), `RUN_ASKED` (one is waiting or running). An older store tells no job: its state says why.
 
 ## The page (ZSRetail-Front, `views/admin/store-jobs/`)
 
@@ -156,6 +193,9 @@ file, no job runs by itself there.
 - **Every store**: always a preview first, the hour of each store and the stores left out with the reason. **An export turned on**, for one or for
   all: a red confirmation, the stores and the documents, repeated by its button. A store whose export does not run in the next 24 hours
   (`notBefore`): said above the button and on its line, with the date, "changez d'abord la planification"; its documents are not in the button.
+- **"Exécuter maintenant"**, for "Ce magasin" only, with the write right: the button, or why there is none (`cannotRun`). An import is sent at once; an export after a
+  red confirmation with its documents. Beside it the last run asked for: en attente, en cours, exécuté with its result and the documents still waiting,
+  refusé with its reason, expiré, interrompu. In the table: a badge while it is not over, and for a day when it did not run. One line in the history, "Exécution demandée".
 - "Copier les tâches d'un autre magasin" shows what changes before it is sent. The tab "Historique" is filtered by the server.
 - The filter "À vérifier" looks at the jobs shown: the last run failed (a job that is off counts), an order refused, documents waiting.
 
@@ -169,4 +209,4 @@ The store: `StoreJobsDownHandler` on `SentValuesDownHandler` (shared with the se
 The headoffice, package `headoffice.storejob`: `HoStoreJobs` (the link: what is told, the orders), `HoStoreJobActions` (what may be done),
 `HoStoreJobHistory`, `StoreJobsState`, `HoStoreJobAPI`.
 Tests: `StoreJobsRoundTripTest` (network-tests, both sides real), `HoStoreJobAPITest`, `ScheduleSpreadTest`, `HoStoreJobTablesTest`
-(headoffice), `JobScheduleTest`, `ZZDataInitializerErpJobsTest`.
+(headoffice), `JobScheduleTest`, `ErpJobChangedDuringRunTest` (the turns), `ZZDataInitializerErpJobsTest`.

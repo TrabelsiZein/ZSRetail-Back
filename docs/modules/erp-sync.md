@@ -192,6 +192,10 @@ turned off, or planned again, during the run came back as it was. Now:
   of before the run), and write only their own values. The next run is counted with the schedule the job has now; off: none.
 - `ErpSyncScheduler` reads each job again just before its turn: one turned off, planned later or deleted while the jobs before it
   ran does not run in that pass. "Run now" uses the same `finished`, and its answer is the job as it is now.
+- **One run at a time** (`ErpJobRuns`, in a store and in a head office): the schedule, "Run now" and an order of the head office (`store-jobs.md`)
+  take the job's turn first, then read the job again, then run, and let the turn go only once `finished` is saved. Two runs of an export together
+  could send a document twice. The turn is taken: the schedule changes nothing on the job and looks again at its next pass; "Run now" answers 409
+  `{error, code: "JOB_RUNNING"}` and the page says "déjà en cours". In memory: one installation is one application.
 - The next run and the words of a schedule are in one place, `core/erp/util/JobSchedule`. Only a step (`*/N`) counts from the end
   of the last run; `0 0 * * * *`, the default of most jobs, is minute 0 of each hour. Its French words are those of the ERP jobs page
   (`JobScheduleTest` and the front's `tools/erp-jobs-check.mjs` have the same list).

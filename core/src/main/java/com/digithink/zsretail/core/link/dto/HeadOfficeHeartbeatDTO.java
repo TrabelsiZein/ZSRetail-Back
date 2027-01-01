@@ -110,6 +110,8 @@ public class HeadOfficeHeartbeatDTO {
 		private Boolean schedulerOn;
 		/** Job to its last run; without the ones that never ran. */
 		private Map<String, JobRun> runs;
+		/** Job to the last run the head office asked for and the store started; without the refused ones (refused). */
+		private Map<String, OrderedRun> ordered;
 		/** Export to the documents it would send now; not part of the mark. */
 		private Map<String, Long> waiting;
 	}
@@ -123,6 +125,28 @@ public class HeadOfficeHeartbeatDTO {
 	public static class JobRun {
 		private String at;
 		private String status;
+	}
+
+	/** One run asked for by the head office: where it is in the store. */
+	@Data
+	@NoArgsConstructor
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	@JsonIgnoreProperties(ignoreUnknown = true)
+	public static class OrderedRun {
+
+		public static final String RUNNING = "RUNNING";
+		public static final String DONE = "DONE";
+		/** The store stopped before the end: what was done is not known, and it is not run again for this order. */
+		public static final String INTERRUPTED = "INTERRUPTED";
+
+		/** The order's (StoreSettingDTO.revision). */
+		private long revision;
+		private String state;
+		/** Done: its end (the store's clock, to the second) and its status, as {@link JobRun}. */
+		private String at;
+		private String status;
+		/** Done, an export: the documents still waiting after it; null: not an export, or not counted. */
+		private Long waiting;
 	}
 
 	/** docs/modules/sellers.md, "What a store tells". */

@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
 import com.digithink.zsretail.core.erp.util.JobSchedule;
@@ -64,6 +65,36 @@ public final class StoreJobsState {
 		APPLIED, WAITING, REFUSED, DIFFERENT
 	}
 
+	public enum RunState {
+		/** Not received yet, for 15 minutes at most; then expired. */
+		WAITING,
+		RUNNING,
+		/** With its result. */
+		DONE,
+		/** The store stopped before the end. */
+		INTERRUPTED,
+		REFUSED,
+		/** Not received in time, never given to the store; or the store received it and could not say it yet: it then says it. */
+		EXPIRED
+	}
+
+	/** The last run asked for from here. */
+	@Getter
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	public static final class Run {
+		private RunState state;
+		private LocalDateTime sentAt;
+		private String sentBy;
+		/** Refused: as {@link Order}. */
+		private String reason;
+		private String message;
+		private Map<String, Object> params;
+		/** Done: its end (the store's clock), its status (as lastStatus), an export: the documents that still wait after it. */
+		private String at;
+		private String status;
+		private Long waiting;
+	}
+
 	/** The last order of one value. */
 	@Getter
 	@JsonInclude(JsonInclude.Include.NON_NULL)
@@ -94,6 +125,10 @@ public final class StoreJobsState {
 		/** The last order for on or off, for the schedule; null: never sent. */
 		private Order enabledOrder;
 		private Order scheduleOrder;
+		/** Null: no run was ever asked for from here. */
+		private Run run;
+		/** Why it cannot be run now from here (HoStoreJobRefusal); null: it can. */
+		private String cannotRun;
 	}
 
 	/** The memory of the store's Tomcat (HeadOfficeHeartbeatDTO.Memory) and when it was told. */
@@ -109,6 +144,8 @@ public final class StoreJobsState {
 	private final String code;
 	private final String name;
 	private final boolean active;
+	/** Active and heard lately, as on the Stores page (headoffice.offline-after-seconds). */
+	private final boolean online;
 	private final LocalDateTime lastContact;
 	private final State state;
 	/** When the store told its jobs last (it tells them only when something changed: a run too). */
@@ -120,8 +157,10 @@ public final class StoreJobsState {
 	private Memory memory;
 	private final List<Job> jobs = new ArrayList<>();
 
-	/** {@code row}: null when the store told nothing yet. */
-	StoreJobsState(Store store, Collection<HoStoreJobOrder> orders, HoStoreJobReport row) {
+	/** {@code row}: null when the store told nothing yet. A run is no value of the store: it says nothing of {@link #state}. */
+	StoreJobsState(Store store, Collection<HoStoreJobOrder> all, HoStoreJobReport row, boolean online, LocalDateTime now) {
+		List<HoStoreJobOrder> orders = all.stream().filter(order -> !StoreJobOrder.isRun(order.getCode())).collect(Collectors.toList());
+		this.online = online;
 		this.storeId = store.getId();
 		this.code = store.getCode();
 		this.name = store.getName();
@@ -143,6 +182,11 @@ public final class StoreJobsState {
 			} else {
 				waitingAt = row.getWaitingAt();
 				add(told, counts(row.getWaiting()), orders(orders, sent));
+				for (Job job : jobs) {
+					job.run = all.stream().filter(order -> StoreJobOrder.runCode(job.job).equals(order.getCode())).findFirst()
+							.map(order -> run(order, job.job, told, now)).orElse(null);
+					job.cannotRun = cannotRun(job);
+				}
 			}
 		}
 		this.state = found;
@@ -168,6 +212,50 @@ public final class StoreJobsState {
 				jobs.add(job);
 			}
 		}
+	}
+
+	private static Run run(HoStoreJobOrder order, ErpSyncJobType job, HeadOfficeHeartbeatDTO.StoreJobs told, LocalDateTime now) {
+		Run run = new Run();
+		run.sentAt = order.getSentAt();
+		run.sentBy = order.getSentBy();
+		Long received = told.getReceived() == null ? null : told.getReceived().get(order.getCode());
+		HeadOfficeHeartbeatDTO.Refusal refusal = told.getRefused() == null ? null : told.getRefused().get(order.getCode());
+		HeadOfficeHeartbeatDTO.OrderedRun ordered = told.getOrdered() == null ? null : told.getOrdered().get(job.name());
+		if (received == null || received < order.getRevision()) {
+			run.state = HoStoreJobs.expired(order, now) ? RunState.EXPIRED : RunState.WAITING;
+		} else if (refusal != null) {
+			run.state = RunState.REFUSED;
+			run.reason = refusal.getReason();
+			run.message = refusal.getMessage();
+			run.params = refusal.getParams();
+		} else if (ordered == null || ordered.getRevision() < order.getRevision()) {
+			run.state = RunState.INTERRUPTED; // received, and its end is not known
+		} else {
+			run.state = HeadOfficeHeartbeatDTO.OrderedRun.DONE.equals(ordered.getState()) ? RunState.DONE
+					: HeadOfficeHeartbeatDTO.OrderedRun.RUNNING.equals(ordered.getState()) ? RunState.RUNNING : RunState.INTERRUPTED;
+			run.at = ordered.getAt();
+			run.status = ordered.getStatus();
+			run.waiting = ordered.getWaiting();
+		}
+		return run;
+	}
+
+	private String cannotRun(Job job) {
+		if (!active) {
+			return HoStoreJobRefusal.STORE_INACTIVE;
+		}
+		if (job.enabled == null) {
+			return HoStoreJobRefusal.JOB_ABSENT;
+		}
+		if (!online) {
+			return HoStoreJobRefusal.OFFLINE;
+		}
+		if (!job.enabled || job.enabledOrder != null && job.enabledOrder.state == OrderState.WAITING
+				&& "false".equals(job.enabledOrder.value)) {
+			return HoStoreJobRefusal.JOB_OFF;
+		}
+		return job.run != null && (job.run.state == RunState.WAITING || job.run.state == RunState.RUNNING) ? HoStoreJobRefusal.RUN_ASKED
+				: null;
 	}
 
 	private static Map<String, Order> orders(Collection<HoStoreJobOrder> rows, StoreSettingsState sent) {

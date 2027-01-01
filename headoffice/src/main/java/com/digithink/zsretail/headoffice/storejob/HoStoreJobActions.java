@@ -35,8 +35,8 @@ import lombok.Getter;
 
 /**
  * 3.14.0: what a head office may do with the ERP jobs of its stores (docs/modules/store-jobs.md): turn one on or off, give it another
- * schedule, send the last order again, for one store or for every active store that has the job; copy the jobs of another store. One
- * action: one transaction, one line of history. Refused ({@link HoStoreJobRefusal}): nothing is sent.
+ * schedule, send the last order again, for one store or for every active store that has the job; copy the jobs of another store; run one
+ * job of one store now. One action: one transaction, one line of history. Refused ({@link HoStoreJobRefusal}): nothing is sent.
  */
 @Service
 @ConditionalOnInstallation(Installation.STORE_JOBS)
@@ -62,7 +62,7 @@ public class HoStoreJobActions {
 		private Boolean allStores;
 		/** A copy: the store its jobs come from. */
 		private Long fromStoreId;
-		/** An export is turned on: the user saw the stores and the documents that will leave. */
+		/** An export is turned on, or run now: the user saw the stores and the documents that will leave. */
 		private Boolean confirmed;
 		/** True: nothing is sent, the answer says what each store would get and who is left out. Never refused for a confirmation. */
 		private Boolean preview;
@@ -140,6 +140,24 @@ public class HoStoreJobActions {
 		});
 	}
 
+	/** One run now, never of several stores: only where the page offers it ({@link StoreJobsState.Job#getCannotRun}). */
+	public Outcome run(String jobName, Form form, String user) {
+		ErpSyncJobType job = job(jobName);
+		if (form.getStoreId() == null || Boolean.TRUE.equals(form.getAllStores())) {
+			throw targetRequired("A job is run in one store at a time: choose the store.");
+		}
+		return locked(() -> {
+			StoreJobsState store = able(store(jobs.states(), form.getStoreId()), job);
+			String reason = store.present(job).getCannotRun();
+			if (reason != null) {
+				throw unable(store, reason, job);
+			}
+			Map<StoreJobsState, Map<String, String>> values = new LinkedHashMap<>();
+			values.put(store, one(StoreJobOrder.runCode(job), StoreJobOrder.NOW));
+			return send(change(Action.RUN, job), values, new ArrayList<>(), form, user);
+		});
+	}
+
 	/** The last order of one value once more, over what the store changed since; each store its own. */
 	public Outcome sendAgain(String jobName, boolean schedule, Form form, String user) {
 		ErpSyncJobType job = job(jobName);
@@ -212,7 +230,7 @@ public class HoStoreJobActions {
 		});
 	}
 
-	/** Every action ends here: whatever it is, an export is turned on only once confirmed. */
+	/** Every action ends here: whatever it is, an export is turned on or run only once confirmed. */
 	private Outcome send(HoStoreJobChange change, Map<StoreJobsState, Map<String, String>> values, List<Skipped> skipped, Form form,
 			String user) {
 		List<StoreLine> lines = new ArrayList<>();
@@ -226,9 +244,13 @@ public class HoStoreJobActions {
 			line.setValues(sent);
 			sent.forEach((code, value) -> {
 				StoreJobOrder order = StoreJobOrder.read(code, value);
-				if (order.getJob().isExport() && Boolean.TRUE.equals(order.getEnabled())) {
+				boolean run = StoreJobOrder.isRun(code);
+				if (order.getJob().isExport() && (run || Boolean.TRUE.equals(order.getEnabled()))) {
 					StoreJobsState.Job job = store.present(order.getJob());
 					Map<String, Object> shown = leaving(store, job);
+					if (run) { // now, whatever its schedule
+						shown.remove("notBefore");
+					}
 					line.setWaiting(job.getWaiting());
 					line.setNotBefore(Boolean.TRUE.equals(form.getPreview()) ? (String) shown.get("notBefore") : null);
 					leaving.add(shown);

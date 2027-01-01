@@ -17,6 +17,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -28,6 +30,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.http.ResponseEntity;
 import org.springframework.orm.jpa.EntityManagerHolder;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
@@ -37,6 +40,7 @@ import com.digithink.zsretail.core.erp.dto.ErpSyncJobViewDTO;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
 import com.digithink.zsretail.core.erp.model.ErpSyncJob;
 import com.digithink.zsretail.core.erp.repository.ErpSyncJobRepository;
+import com.digithink.zsretail.core.erp.service.ErpJobRuns;
 import com.digithink.zsretail.core.erp.service.ErpSyncCheckpointService;
 import com.digithink.zsretail.core.erp.service.ErpSyncJobRunner;
 import com.digithink.zsretail.core.erp.service.ErpSyncJobService;
@@ -67,9 +71,10 @@ class ErpJobChangedDuringRunTest {
 	private static final ErpSyncJobRepository table = context.getBean(ErpSyncJobRepository.class);
 	private static final ErpSyncJobService service = context.getBean(ErpSyncJobService.class);
 
-	private final ErpSyncScheduler scheduler = new ErpSyncScheduler(service, runner);
+	private final ErpJobRuns runs = new ErpJobRuns(runner, service);
+	private final ErpSyncScheduler scheduler = new ErpSyncScheduler(service, runs);
 	private final ErpSyncJobAdminController api = new ErpSyncJobAdminController(service, mock(ErpSyncCheckpointService.class),
-			mock(GeneralSetupService.class), users, runner, null);
+			mock(GeneralSetupService.class), users, runner, null, runs);
 	private final List<ErpSyncJobType> ran = new ArrayList<>();
 
 	@AfterAll
@@ -268,6 +273,80 @@ class ErpJobChangedDuringRunTest {
 		assertNull(now(id).getNextRunAt());
 		assertNotNull(now(id).getLastRunAt());
 		assertTrue(log.rows.isEmpty());
+	}
+
+	@Test
+	@DisplayName("One run at a time: while the button's run goes on, the schedule changes nothing on the job and the button answers 409"
+			+ " JOB_RUNNING; the same while the schedule's run goes on; then both can")
+	void oneRunAtATime() {
+		Long id = due(ErpSyncJobType.EXPORT_TICKETS);
+		duringARun(job -> elsewhere(() -> {
+			ErpSyncJob before = now(id);
+			scheduler.pollJobs();
+			assertEquals(before.getNextRunAt(), now(id).getNextRunAt());
+			assertEquals(before.getLastRunAt(), now(id).getLastRunAt());
+			assertEquals(before.getLastStatus(), now(id).getLastStatus());
+			ResponseEntity<?> answer = api.runJobNow(id);
+			assertEquals(409, answer.getStatusCodeValue());
+			assertEquals("JOB_RUNNING", ((Map<?, ?>) answer.getBody()).get("code"));
+		}));
+		assertEquals(200, api.runJobNow(id).getStatusCodeValue());
+		assertEquals(1, ran.size());
+		assertEquals("SUCCESS", now(id).getLastStatus());
+		scheduler.pollJobs();
+		assertEquals(1, ran.size(), "planned again at the end of that run");
+
+		table.deleteAll();
+		Long again = due(ErpSyncJobType.EXPORT_TICKETS);
+		duringARun(job -> elsewhere(() -> assertEquals(409, api.runJobNow(again).getStatusCodeValue())));
+		scheduler.pollJobs();
+		assertEquals(2, ran.size());
+		assertEquals("SUCCESS", now(again).getLastStatus());
+		duringARun(job -> {
+		});
+		assertEquals(200, api.runJobNow(again).getStatusCodeValue());
+		assertEquals(3, ran.size());
+	}
+
+	@Test
+	@DisplayName("Run by the button after the schedule listed it and before its turn: the schedule reads it again and does not run it twice")
+	void runMeanwhile() {
+		Long tickets = due(ErpSyncJobType.EXPORT_TICKETS);
+		Long catalogue = due(ErpSyncJobType.IMPORT_CATALOGUE);
+		duringARun(job -> {
+			if (job.getId().equals(tickets)) {
+				elsewhere(() -> api.runJobNow(catalogue));
+			}
+		});
+		scheduler.pollJobs();
+		assertEquals(Arrays.asList(ErpSyncJobType.EXPORT_TICKETS, ErpSyncJobType.IMPORT_CATALOGUE), ran);
+	}
+
+	@Test
+	@DisplayName("The turn is let go only once the end of the run is saved, also when it cannot be saved; closed twice, it never lets go the"
+			+ " next one")
+	void theTurn() {
+		ErpSyncJobService saved = mock(ErpSyncJobService.class);
+		ErpJobRuns turns = new ErpJobRuns(runner, saved);
+		ErpSyncJob job = now(due(ErpSyncJobType.EXPORT_TICKETS));
+		when(saved.findById(job.getId())).thenReturn(Optional.of(job));
+		List<String> ends = new ArrayList<>();
+		doAnswer(call -> {
+			assertNull(turns.take(job.getId()), "still held while the end is written");
+			ends.add(call.getArgument(1));
+			throw new IllegalStateException("database down");
+		}).when(saved).finished(any(), any(), any());
+		ErpJobRuns.Turn turn = turns.take(job.getId());
+		assertNotNull(turns.take(-1L), "another job is free");
+		assertThrows(IllegalStateException.class, () -> {
+			try (ErpJobRuns.Turn held = turn) {
+				held.job().map(held::run);
+			}
+		});
+		assertEquals(Collections.singletonList("SUCCESS"), ends);
+		assertNotNull(turns.take(job.getId()), "let go");
+		turn.close();
+		assertNull(turns.take(job.getId()), "the next one still holds it");
 	}
 
 	@Test

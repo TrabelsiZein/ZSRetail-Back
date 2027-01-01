@@ -138,7 +138,7 @@ class HeadOfficeErpTest {
 	@DisplayName("GET admin/erp/jobs without them; run, enable, update and statistics of one of them: 404; the others as before")
 	void apiHidesThem() {
 		List<String> calls = new ArrayList<>();
-		ErpSyncJobAdminController controller = new ErpSyncJobAdminController(null, null, null, null, null, null) {
+		ErpSyncJobAdminController controller = new ErpSyncJobAdminController(null, null, null, null, null, null, null) {
 			@Override
 			public ResponseEntity<List<ErpSyncJobViewDTO>> getJobs() {
 				List<ErpSyncJobViewDTO> views = new ArrayList<>();
@@ -324,7 +324,7 @@ class HeadOfficeErpTest {
 
 	/** The ERP jobs controller over the in-memory table, recording the calls that reach it. */
 	private ErpSyncJobAdminController recordingController(List<String> calls) {
-		return new ErpSyncJobAdminController(null, null, null, null, null, null) {
+		return new ErpSyncJobAdminController(null, null, null, null, null, null, null) {
 			@Override
 			public ResponseEntity<List<ErpSyncJobViewDTO>> getJobs() {
 				List<ErpSyncJobViewDTO> views = new ArrayList<>();

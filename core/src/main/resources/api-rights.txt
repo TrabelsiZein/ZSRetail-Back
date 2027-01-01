@@ -265,6 +265,7 @@ PUT /admin/headoffice/store-jobs/{job}/schedule | - | write:admin-headoffice-sto
 POST /admin/headoffice/store-jobs/{job}/enabled/send-again | - | write:admin-headoffice-store-jobs
 POST /admin/headoffice/store-jobs/{job}/schedule/send-again | - | write:admin-headoffice-store-jobs
 POST /admin/headoffice/store-jobs/copy | - | write:admin-headoffice-store-jobs
+POST /admin/headoffice/store-jobs/{job}/run | - | write:admin-headoffice-store-jobs
 POST /admin/headoffice/store-orders/{id}/mark-posted | - | write:admin-headoffice-store-orders
 POST /admin/headoffice/store-orders/{id}/reject | - | write:admin-headoffice-store-orders
 POST /admin/headoffice/store-orders/{id}/retry | - | write:admin-headoffice-store-orders

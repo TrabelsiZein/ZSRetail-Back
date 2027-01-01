@@ -3,6 +3,7 @@ package com.digithink.zsretail.core.erp.controller;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -26,6 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 import com.digithink.zsretail.core.erp.dto.ErpSyncJobViewDTO;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
 import com.digithink.zsretail.core.erp.model.ErpSyncJob;
+import com.digithink.zsretail.core.erp.service.ErpJobRuns;
 import com.digithink.zsretail.core.erp.service.ErpSyncCheckpointService;
 import com.digithink.zsretail.core.erp.service.ErpSyncJobRunner;
 import com.digithink.zsretail.core.erp.service.ErpSyncJobService;
@@ -54,6 +56,7 @@ public class ErpSyncJobAdminController {
 	private final CurrentUserProvider currentUserProvider;
 	private final ErpSyncJobRunner jobRunner;
 	private final com.digithink.zsretail.core.erp.service.ErpJobStatisticsService statisticsService;
+	private final ErpJobRuns runs;
 
 	@GetMapping
 	public ResponseEntity<List<ErpSyncJobViewDTO>> getJobs() {
@@ -71,10 +74,23 @@ public class ErpSyncJobAdminController {
 		return ResponseEntity.ok(response);
 	}
 
+	/** 3.14.0: 409 JOB_RUNNING {error, code} while the job runs, whoever started it: nothing is done ({@link ErpJobRuns}). */
 	@PostMapping("{id}/run")
 	public ResponseEntity<?> runJobNow(@PathVariable Long id) {
 		ensureAdminAccess();
 
+		try (ErpJobRuns.Turn turn = runs.take(id)) {
+			if (turn == null) {
+				Map<String, Object> busy = new LinkedHashMap<>();
+				busy.put("error", "This ERP job is already running.");
+				busy.put("code", ErpJobRuns.JOB_RUNNING);
+				return ResponseEntity.status(HttpStatus.CONFLICT).body(busy);
+			}
+			return runNow(id);
+		}
+	}
+
+	private ResponseEntity<?> runNow(Long id) {
 		ErpSyncJob job = jobService.findById(id)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Job not found"));
 

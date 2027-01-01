@@ -52,6 +52,8 @@ public abstract class SentValuesDownHandler implements DownHandler {
 		private String value;
 		private String reason;
 		private Map<String, Object> params;
+		/** 3.14.0, an order to run an ERP job ({@link StoreJobsDownHandler}) the store started: where it is. */
+		private HeadOfficeHeartbeatDTO.OrderedRun run;
 	}
 
 	private final DownRecordLog records;
@@ -192,6 +194,27 @@ public abstract class SentValuesDownHandler implements DownHandler {
 		}
 		records.track(getDomain(), received.getCode(), null, refusal == null ? DownRecordStatus.APPLIED : DownRecordStatus.ERROR,
 				refusal == null ? null : refusal.getMessage(), null, write(outcome));
+	}
+
+	/** 3.14.0: a run asked for and started, where it is now; in the caller's transaction. */
+	void trackRun(StoreSettingDTO received, HeadOfficeHeartbeatDTO.OrderedRun run) {
+		Outcome outcome = new Outcome();
+		outcome.setRevision(received.getRevision());
+		outcome.setValue(received.getValue());
+		outcome.setRun(run);
+		records.track(getDomain(), received.getCode(), null, DownRecordStatus.APPLIED, null, null, write(outcome));
+	}
+
+	/** 3.14.0: code to the last run asked for, without the refused ones. */
+	Map<String, HeadOfficeHeartbeatDTO.OrderedRun> runs() {
+		Map<String, HeadOfficeHeartbeatDTO.OrderedRun> runs = new TreeMap<>();
+		for (DownRecord row : records()) {
+			HeadOfficeHeartbeatDTO.OrderedRun run = outcome(row).getRun();
+			if (run != null) {
+				runs.put(row.getRecordCode(), run);
+			}
+		}
+		return runs;
 	}
 
 	/** Not written for a technical cause; true the first time, while it stays. */

@@ -18,8 +18,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * 3.14.0: the last order sent to one store for one value of one ERP job (StoreJobOrder): on or off, or its schedule. No row: never
- * changed from here. A store that comes back receives the last one.
+ * 3.14.0: the last order sent to one store for one value of one ERP job (StoreJobOrder): on or off, its schedule, or one run now. No
+ * row: never changed from here. A store that comes back receives the last one; a run only for 15 minutes (HoStoreJobs).
  */
 @Entity
 @Table(name = "ho_store_job_order", uniqueConstraints = @UniqueConstraint(name = "uk_ho_store_job_order", columnNames = { "store_id",
@@ -35,11 +35,11 @@ public class HoStoreJobOrder implements StoreSettingsState.Sent {
 	@Column(name = "store_id", nullable = false)
 	private Long storeId;
 
-	/** EXPORT_TICKETS.enabled, EXPORT_TICKETS.schedule... */
+	/** EXPORT_TICKETS.enabled, EXPORT_TICKETS.schedule, EXPORT_TICKETS.run... */
 	@Column(name = "order_code", nullable = false, length = 64)
 	private String code;
 
-	/** true, false, or a cron expression. */
+	/** true, false, a cron expression, or "now". */
 	@Column(name = "order_value", nullable = false, length = 64)
 	private String value;
 

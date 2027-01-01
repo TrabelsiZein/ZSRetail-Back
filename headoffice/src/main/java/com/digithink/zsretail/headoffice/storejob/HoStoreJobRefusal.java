@@ -41,6 +41,13 @@ public class HoStoreJobRefusal extends IllegalStateException implements CodedRef
 	public static final String STORE_INACTIVE = "STORE_INACTIVE";
 	public static final String JOB_ABSENT = "JOB_ABSENT";
 
+	/** Why one job cannot be run now in one store, 409 {store, job} (StoreJobsState.Job.cannotRun); STORE_INACTIVE too. */
+	public static final String OFFLINE = "OFFLINE";
+	/** Off in the store, or an order to turn it off is on its way. */
+	public static final String JOB_OFF = "JOB_OFF";
+	/** The run asked for before is not over: waiting, or running. */
+	public static final String RUN_ASKED = "RUN_ASKED";
+
 	private final HttpStatus status;
 	private final String code;
 	private final transient Map<String, Object> params = new LinkedHashMap<>();

@@ -83,7 +83,7 @@ public class StoreService extends _BaseService<Store, Long> {
 
 	/** Default of headoffice.offline-after-seconds: three missed heartbeats at the default 60 s interval. */
 	/** Three missed heartbeats: 2.2.2, 3 x 180 s (the store's default heartbeat is 3 min since 2.2.2, 60 s before). */
-	static final long DEFAULT_OFFLINE_AFTER_SECONDS = 540;
+	public static final long DEFAULT_OFFLINE_AFTER_SECONDS = 540;
 
 	@Autowired
 	private StoreRepository storeRepository;
@@ -137,7 +137,7 @@ public class StoreService extends _BaseService<Store, Long> {
 	 * INACTIVE when deactivated, NEVER without a contact, otherwise ONLINE while the last contact is no older than
 	 * the threshold (exactly at the threshold included) and OFFLINE after it.
 	 */
-	static StoreStatus statusOf(Store store, LocalDateTime now, long offlineAfterSeconds) {
+	public static StoreStatus statusOf(Store store, LocalDateTime now, long offlineAfterSeconds) {
 		if (!Boolean.TRUE.equals(store.getActive())) {
 			return StoreStatus.INACTIVE;
 		}

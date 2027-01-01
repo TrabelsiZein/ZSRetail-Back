@@ -162,7 +162,7 @@ final class AdminLabels {
 		r.put("write:admin-data-import", "Import données (exécuter)");
 		r.put("write:admin-headoffice-sellers", "Vendeurs des magasins (modifier, valider)");
 		r.put("write:admin-headoffice-store-company-info", "Informations société des magasins (modifier, renvoyer)");
-		r.put("write:admin-headoffice-store-jobs", "Tâches ERP des magasins (modifier, renvoyer, copier)");
+		r.put("write:admin-headoffice-store-jobs", "Tâches ERP des magasins (modifier, exécuter, renvoyer, copier)");
 		r.put("write:admin-headoffice-store-orders", "Commandes des magasins (poster, rejeter, relancer)");
 		r.put("write:admin-headoffice-store-settings", "Réglages des magasins (modifier, renvoyer)");
 		r.put("write:admin-headoffice-store-users", "Utilisateurs des magasins (modifier, valider)");

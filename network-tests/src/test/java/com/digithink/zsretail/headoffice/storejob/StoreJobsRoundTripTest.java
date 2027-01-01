@@ -24,6 +24,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterAll;
@@ -51,6 +54,8 @@ import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
 import com.digithink.zsretail.core.erp.model.ErpSyncJob;
 import com.digithink.zsretail.core.erp.repository.ErpSyncJobRepository;
 import com.digithink.zsretail.core.erp.service.ErpExportJob;
+import com.digithink.zsretail.core.erp.service.ErpJobRuns;
+import com.digithink.zsretail.core.erp.service.ErpSyncJobRunner;
 import com.digithink.zsretail.core.erp.service.ErpSyncJobService;
 import com.digithink.zsretail.core.eventlog.model.EventLogEntry;
 import com.digithink.zsretail.core.eventlog.service.AdminEvents;
@@ -87,6 +92,7 @@ import com.digithink.zsretail.store.holink.repository.DownCursorRepository;
 import com.digithink.zsretail.store.holink.repository.DownRecordRepository;
 import com.digithink.zsretail.store.holink.repository.LinkExchangeRepository;
 import com.digithink.zsretail.store.holink.scheduler.HeartbeatJob;
+import com.digithink.zsretail.store.holink.scheduler.LinkJobScheduler;
 import com.digithink.zsretail.store.holink.service.CopiesDownPuller;
 import com.digithink.zsretail.store.holink.service.DownRecordLog;
 import com.digithink.zsretail.store.holink.service.HeadOfficeLinkStatus;
@@ -127,6 +133,13 @@ class StoreJobsRoundTripTest {
 	private HeadOfficeHeartbeatDTO.StoreJobs known;
 	private StoreJobsDownHandler handler;
 	private HeartbeatJob heartbeat;
+	private ErpJobRuns runs;
+	/** What the ERP jobs of the store do, and each run of them. */
+	private Runnable work = () -> {
+	};
+	private final List<String> ran = Collections.synchronizedList(new ArrayList<>());
+	/** One permit for each heartbeat asked for at the end of an ordered run. */
+	private final Semaphore ended = new Semaphore(0);
 
 	@BeforeAll
 	static void open() {
@@ -223,8 +236,21 @@ class StoreJobsRoundTripTest {
 			}
 			return service().changeByHeadOffice(call.getArgument(0), call.getArgument(1), call.getArgument(2));
 		}).when(service).changeByHeadOffice(any(), any(), any());
+		ErpSyncJobRunner runner = mock(ErpSyncJobRunner.class);
+		doAnswer(call -> {
+			ran.add(((ErpSyncJob) call.getArgument(0)).getJobType() + " " + Thread.currentThread().getName());
+			work.run();
+			return null;
+		}).when(runner).run(any());
+		runs = new ErpJobRuns(runner, service());
+		LinkJobScheduler link = mock(LinkJobScheduler.class);
+		when(link.runSoon(any(), any())).thenAnswer(call -> {
+			ended.release();
+			return true;
+		});
 		handler = new StoreJobsDownHandler(table(), service, new StaticListableBeanFactory(exports).getBeanProvider(ErpExportJob.class), mode,
-				true, context.getBean(DownRecordLog.class), context.getBean(DownRecordRepository.class),
+				true, runs, provider(link, LinkJobScheduler.class), provider(mock(HeartbeatJob.class), HeartbeatJob.class),
+				context.getBean(DownRecordLog.class), context.getBean(DownRecordRepository.class),
 				context.getBean(DownCursorRepository.class), context.getBean(PlatformTransactionManager.class));
 		HeadOfficeClient client = client(mode);
 		LinkExchangeLog exchanges = new LinkExchangeLog(mock(LinkExchangeRepository.class), TransactionOperations.withoutTransaction(), 30);
@@ -330,6 +356,221 @@ class StoreJobsRoundTripTest {
 			}
 		}
 		throw new AssertionError(job);
+	}
+
+	// ─── One run now (step 6) ────────────────────────────────────────
+
+	/** The jobs of the store on, told to the head office. */
+	private void on(ErpSyncJobType... types) {
+		for (ErpSyncJobType type : types) {
+			service().change(job(type).getId(), null, null, true);
+		}
+		beat();
+		beat();
+	}
+
+	/** From the head office's page. */
+	private void run(ErpSyncJobType type) {
+		Form form = form(null, null, true);
+		form.setAllStores(null);
+		form.setStoreId(registered.getId());
+		assertEquals(200, office.getBean(HoStoreJobAPI.class).run(type.name(), form).getStatusCodeValue());
+	}
+
+	/** The last run asked for, as the head office's page shows it. */
+	private JsonNode shownRun(ErpSyncJobType type) {
+		for (JsonNode one : shown().get("jobs")) {
+			if (one.get("job").asText().equals(type.name())) {
+				return one.get("run");
+			}
+		}
+		throw new AssertionError(type);
+	}
+
+	private String runState(ErpSyncJobType type) {
+		return shownRun(type).get("state").asText();
+	}
+
+	/** The end of an ordered run: the store asks for a heartbeat at once. */
+	private void end() throws InterruptedException {
+		assertTrue(ended.tryAcquire(20, TimeUnit.SECONDS), "the run did not end");
+	}
+
+	private static void await(CountDownLatch latch) {
+		try {
+			assertTrue(latch.await(20, TimeUnit.SECONDS));
+		} catch (InterruptedException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	@Test
+	@DisplayName("One run asked for: in a thread of its own, told \"running\" at once, the link goes on and the same order again does nothing"
+			+ " meanwhile, its schedule and the button wait; then its result and the documents still waiting; the schedule is unchanged")
+	void oneRun() throws Exception {
+		SalesHeader ticket = new SalesHeader();
+		ticket.setSalesNumber("RUN1");
+		ticket.setStatus(TransactionStatus.COMPLETED);
+		ticket.setSynchronizationStatus(SynchronizationStatus.NOT_SYNCHED);
+		context.getBean(SalesHeaderRepository.class).save(ticket);
+		on(ErpSyncJobType.EXPORT_TICKETS);
+		CountDownLatch running = new CountDownLatch(1);
+		CountDownLatch goOn = new CountDownLatch(1);
+		work = () -> {
+			running.countDown();
+			await(goOn);
+		};
+		run(ErpSyncJobType.EXPORT_TICKETS);
+		assertEquals("WAITING", runState(ErpSyncJobType.EXPORT_TICKETS));
+		assertEquals(2, beat(), "running is told at once, by the link's thread, which did not wait for the end");
+		await(running);
+		assertEquals("RUNNING", runState(ErpSyncJobType.EXPORT_TICKETS));
+		assertNull(job(ErpSyncJobType.EXPORT_TICKETS).getLastRunAt());
+
+		handler.apply(everyOrder(), Collections.emptyList());
+		handler.apply(everyOrder(), Collections.emptyList());
+		service().change(job(ErpSyncJobType.IMPORT_CATALOGUE).getId(), null, NIGHTLY, null);
+		beat();
+		assertEquals(NIGHTLY, known.getValues().get("IMPORT_CATALOGUE.schedule"), "the link goes on");
+		assertEquals("RUNNING", runState(ErpSyncJobType.EXPORT_TICKETS));
+		assertNull(runs.take(job(ErpSyncJobType.EXPORT_TICKETS).getId()), "held: neither its schedule nor its button");
+
+		goOn.countDown();
+		end();
+		beat();
+		JsonNode run = shownRun(ErpSyncJobType.EXPORT_TICKETS);
+		assertEquals("DONE SUCCESS 1", run.get("state").asText() + " " + run.get("status").asText() + " " + run.get("waiting").asInt());
+		assertEquals("zen", run.get("sentBy").asText());
+		assertEquals(Collections.singletonList("EXPORT_TICKETS erp-ordered-run"), ran);
+		ErpSyncJob tickets = job(ErpSyncJobType.EXPORT_TICKETS);
+		assertEquals("SUCCESS", tickets.getLastStatus());
+		assertEquals(HOURLY, tickets.getCronExpression());
+		assertTrue(tickets.getEnabled());
+		assertTrue(tickets.getNextRunAt().isAfter(tickets.getLastRunAt()));
+
+		// The order comes back: its page again, a start, the store's place in the copies lost
+		handler.apply(everyOrder(), Collections.emptyList());
+		start();
+		context.getBean(DownCursorRepository.class).deleteAll();
+		beat();
+		beat();
+		assertEquals(1, ran.size());
+		assertEquals("DONE", runState(ErpSyncJobType.EXPORT_TICKETS));
+
+		// Another one
+		run(ErpSyncJobType.EXPORT_TICKETS);
+		beat();
+		end();
+		assertEquals(2, ran.size());
+	}
+
+	@Test
+	@DisplayName("A run that fails: done, with its error; not an export: no documents")
+	void failedRun() throws Exception {
+		on(ErpSyncJobType.IMPORT_CATALOGUE);
+		work = () -> {
+			throw new IllegalStateException("no answer");
+		};
+		run(ErpSyncJobType.IMPORT_CATALOGUE);
+		beat();
+		end();
+		beat();
+		JsonNode run = shownRun(ErpSyncJobType.IMPORT_CATALOGUE);
+		assertEquals("DONE", run.get("state").asText());
+		assertEquals("ERROR: no answer", run.get("status").asText());
+		assertFalse(run.has("waiting"));
+		assertEquals("ERROR: no answer", job(ErpSyncJobType.IMPORT_CATALOGUE).getLastStatus());
+		ErpJobRuns.Turn free = runs.take(job(ErpSyncJobType.IMPORT_CATALOGUE).getId());
+		assertNotNull(free, "let go");
+	}
+
+	@Test
+	@DisplayName("The store's own button or schedule is running the job when the order arrives: refused, not run after it")
+	void alreadyRunning() {
+		on(ErpSyncJobType.EXPORT_TICKETS);
+		run(ErpSyncJobType.EXPORT_TICKETS);
+		ErpJobRuns.Turn button = runs.take(job(ErpSyncJobType.EXPORT_TICKETS).getId());
+		beat();
+		button.close();
+		beat();
+		assertEquals("REFUSED", runState(ErpSyncJobType.EXPORT_TICKETS));
+		assertEquals("ALREADY_RUNNING", shownRun(ErpSyncJobType.EXPORT_TICKETS).get("reason").asText());
+		handler.apply(everyOrder(), Collections.emptyList());
+		assertTrue(ran.isEmpty());
+	}
+
+	@Test
+	@DisplayName("Turned off in the store before the order arrives: refused; on again, that order is not run")
+	void offBeforeTheOrder() {
+		on(ErpSyncJobType.EXPORT_TICKETS);
+		run(ErpSyncJobType.EXPORT_TICKETS);
+		service().change(job(ErpSyncJobType.EXPORT_TICKETS).getId(), null, null, false);
+		beat();
+		beat();
+		assertEquals("REFUSED", runState(ErpSyncJobType.EXPORT_TICKETS));
+		assertEquals("JOB_OFF", shownRun(ErpSyncJobType.EXPORT_TICKETS).get("reason").asText());
+		service().change(job(ErpSyncJobType.EXPORT_TICKETS).getId(), null, null, true);
+		handler.apply(everyOrder(), Collections.emptyList());
+		assertTrue(ran.isEmpty());
+		assertNotNull(runs.take(job(ErpSyncJobType.EXPORT_TICKETS).getId()), "let go");
+	}
+
+	@Test
+	@DisplayName("The store stopped during the run: interrupted, the order never run again; another one is")
+	void stoppedDuringTheRun() throws Exception {
+		on(ErpSyncJobType.EXPORT_TICKETS);
+		CountDownLatch running = new CountDownLatch(1);
+		CountDownLatch never = new CountDownLatch(1);
+		work = () -> {
+			running.countDown();
+			try {
+				never.await();
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				throw new IllegalStateException("stopped");
+			}
+		};
+		run(ErpSyncJobType.EXPORT_TICKETS);
+		beat();
+		await(running);
+		// A stop kills the thread: its end is never written. Here it goes on, in the handler of before
+		start();
+		work = () -> {
+		};
+		beat();
+		beat();
+		assertEquals("INTERRUPTED", runState(ErpSyncJobType.EXPORT_TICKETS));
+		handler.apply(everyOrder(), Collections.emptyList());
+		assertEquals(1, ran.size());
+		run(ErpSyncJobType.EXPORT_TICKETS);
+		beat();
+		end();
+		beat();
+		assertEquals(2, ran.size());
+		assertEquals("DONE", runState(ErpSyncJobType.EXPORT_TICKETS));
+		never.countDown();
+		end(); // the run of before ends at last: it says nothing of the order after it
+		beat();
+		assertEquals(2, ran.size());
+		assertEquals("DONE", runState(ErpSyncJobType.EXPORT_TICKETS));
+	}
+
+	@Test
+	@DisplayName("Offline more than 15 minutes: the order expired, the store is not given it and runs nothing; its other orders arrive")
+	void expiredRun() {
+		on(ErpSyncJobType.EXPORT_TICKETS);
+		offline = true;
+		run(ErpSyncJobType.EXPORT_TICKETS);
+		order("EXPORT_TICKETS.schedule", NIGHTLY);
+		office.getBean(JdbcTemplate.class).update("UPDATE ho_store_job_order SET sent_at = ?", LocalDateTime.now().minusMinutes(16));
+		beat();
+		offline = false;
+		beat();
+		beat();
+		assertEquals("EXPIRED", runState(ErpSyncJobType.EXPORT_TICKETS));
+		assertEquals(NIGHTLY, job(ErpSyncJobType.EXPORT_TICKETS).getCronExpression());
+		assertTrue(ran.isEmpty());
+		assertNull(known.getReceived().get("EXPORT_TICKETS.run"));
 	}
 
 	private static Form form(Boolean enabled, String schedule, boolean confirmed) {

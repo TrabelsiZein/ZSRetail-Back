@@ -16,6 +16,10 @@ First topic: the ERP jobs of the stores managed from the headoffice.
   the number of documents that will leave. One line of history per action. Two rights: `read:` and `write:admin-headoffice-store-jobs`.
   Every change can be asked as a preview (`preview: true`: nothing is sent), and is refused when the stores are not the ones shown any more.
   An export turned on whose schedule does not come in the next 24 hours: the preview and the confirmation give the date (`notBefore`).
+- **The headoffice runs one ERP job of one store now** (`POST /admin/headoffice/store-jobs/{job}/run`, the write right; `docs/modules/store-jobs.md`, "Run
+  now"). Only a job that is on, in a store that is online; an export once confirmed with its documents. The store runs it once, in a thread of its
+  own (the link goes on), and tells at once that it runs, then its result and the documents still waiting. Not received within 15 minutes of the
+  headoffice's clock: expired. The store stopped during it: interrupted, never run again by itself. One line of history.
 
 ### Enhancements
 - **A change of an ERP job is in the events**: turned on or off, or its schedule changed, before and after (`ERP_JOB_CHANGED`, "Tâche ERP modifiée",
@@ -31,6 +35,8 @@ First topic: the ERP jobs of the stores managed from the headoffice.
   off, or planned again, during its run came back as it was.
 - **A job turned off while the jobs before it run does not run any more in the same pass**: each job is read again just before its turn.
 - A job that is off has no next run any more after a "Run now".
+- **An ERP job never runs twice at the same time**, in a store and in a headoffice: "Run now" during the run of the schedule (or the reverse) could send the same
+  documents to the ERP twice. The schedule waits for its next pass; "Run now" answers 409 `JOB_RUNNING`.
 - **A new store database starts no export by itself**: the exports of the returns and of the sessions were on at the first start (EMTOP, Happyness).
   Every job is off now; an administrator turns each one on. The databases that exist keep theirs.
 - **A new store database plans the export of the tickets every hour**, as the two other exports: it was once a year, on 1 January, so turning it on

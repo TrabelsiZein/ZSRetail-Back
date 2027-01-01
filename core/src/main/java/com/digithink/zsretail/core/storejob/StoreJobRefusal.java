@@ -25,6 +25,10 @@ public class StoreJobRefusal extends IllegalStateException implements CodedRefus
 	 * none of them may start an export by itself. "Send again" makes a new one.
 	 */
 	public static final String NEW_DATABASE = "NEW_DATABASE";
+	/** One run asked for: the job is off in the store when the order arrives. */
+	public static final String JOB_OFF = "JOB_OFF";
+	/** One run asked for: the job is already running in the store. */
+	public static final String ALREADY_RUNNING = "ALREADY_RUNNING";
 
 	private final String code;
 	private final transient Map<String, Object> params = new LinkedHashMap<>();

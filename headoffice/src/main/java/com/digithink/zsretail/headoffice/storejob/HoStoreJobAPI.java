@@ -77,6 +77,12 @@ public class HoStoreJobAPI {
 		return write(() -> actions.schedule(job, form, users.getCurrentUserName()));
 	}
 
+	/** {storeId, confirmed}: one run now, in one store; an export without {confirmed: true}: 409 CONFIRM_EXPORT, as above. */
+	@PostMapping("/{job}/run")
+	public ResponseEntity<?> run(@PathVariable String job, @RequestBody Form form) {
+		return write(() -> actions.run(job, form, users.getCurrentUserName()));
+	}
+
 	/** {storeId | allStores, confirmed}: the last on or off sent, once more; confirmed as above when it turns an export on. */
 	@PostMapping("/{job}/enabled/send-again")
 	public ResponseEntity<?> enabledAgain(@PathVariable String job, @RequestBody Form form) {

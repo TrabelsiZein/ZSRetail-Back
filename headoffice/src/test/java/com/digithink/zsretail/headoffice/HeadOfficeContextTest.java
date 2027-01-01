@@ -88,7 +88,7 @@ class HeadOfficeContextTest {
 			+ " (404), no bean, nothing to pull")
 	void erpJobsOfTheStores() {
 		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
-			assertEquals(7, storeJobAddresses(context));
+			assertEquals(8, storeJobAddresses(context));
 			assertEquals(1, context.getBeansOfType(DownDomainProvider.class).values().stream()
 					.filter(provider -> provider.getDomain() == DataDomain.STORE_JOBS).count());
 		}, "storejobs.enabled=true");
