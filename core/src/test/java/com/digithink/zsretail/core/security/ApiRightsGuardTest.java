@@ -75,7 +75,11 @@ class ApiRightsGuardTest {
 	}
 
 	private ApiRightsGuard guard(String mode) {
-		return new ApiRightsGuard(new ApiRights(false), roles, mode);
+		return guard(mode, false);
+	}
+
+	private ApiRightsGuard guard(String mode, boolean headOffice) {
+		return new ApiRightsGuard(new ApiRights(headOffice), roles, mode);
 	}
 
 	private void role(Long id, String name, String... rights) {
@@ -174,6 +178,24 @@ class ApiRightsGuardTest {
 		assertTrue(lines.get(0).contains("DELETE /vendor/{id} is closed"), lines.get(0));
 		assertTrue(lines.get(1).contains("is not in the list"), lines.get(1));
 		assertTrue(lines.get(2).contains("role none"), lines.get(2));
+	}
+
+	@Test
+	@DisplayName("3.14.0: a read with a line in the list (the Excel file of a list) is guarded as the others; any other read passes")
+	void listedRead() {
+		String file = "GET /admin/headoffice/returns/export";
+		role(5L, "RETURNS", "read:admin-headoffice-returns");
+		guard = guard("LOG", true);
+		said();
+		assertEquals(0, call("user1", 1L, file));
+		assertEquals(Arrays.asList("Rights of the API: GET /admin/headoffice/returns/export needs read:admin-headoffice-returns;"
+				+ " user user1, role POS_USER (it passed, apirights.mode=LOG)"), said());
+		guard = guard("REFUSE", true);
+		said();
+		assertEquals(403, call("user1", 1L, file));
+		assertEquals(0, call("user2", 5L, file));
+		assertEquals(0, call("user1", 1L, "GET /admin/headoffice/returns"), "the list itself has no line");
+		assertEquals(1, said().size());
 	}
 
 	@Test

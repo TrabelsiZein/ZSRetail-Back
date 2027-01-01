@@ -275,3 +275,11 @@ Each is covered by automatic tests; none was seen on screen. Remove a line when 
 | The ERP discount against a promotion | Article at 100, ERP discount 20 %, promotion "30 TND off" without extra: 1 piece 70 (the promotion), 2 pieces 160 (the ERP), back to 1 piece 70 |
 | A convention card with "Remise supplémentaire" | A promotion reserved for a convention, 50 % then 20 %: the card scanned at the till, then on the payment page: 40 for 100, "-50 %, puis -20 %" on the receipt |
 | The passation and the clôture with notes and coins | "Saisie des espèces" on "Billets et pièces": change of cashier, then "Clôturer la session"; the detail is in the session's details |
+
+### The headoffice Sessions page shows the amounts of a session not finally closed
+
+Logged 2026-12-31 (3.14.0). A store hides the amounts of a session OPENED or CLOSED from a user without "Voir montants session"
+(`read:view-session-amounts`, `SessionAmounts`). The headoffice receives a session once it is CLOSED, before its final closing, and
+its Sessions page and details show every amount to whoever can open the page; its Roles page does not offer that right. Decided by
+Zein: left as it is, and the Excel file of the sessions (step 5 of the exports) says the same as the page. If it is hidden one day: the
+page, the details and the file together, in `ConsolidatedSalesService`.

@@ -16,6 +16,19 @@ import com.digithink.zsretail.headoffice.model.HoTicket;
 
 public interface HoTicketRepository extends _BaseRepository<HoTicket, Long> {
 
+	/** The filters of the tickets list, and of its Excel files (HoTicketsExport): {@link #search}'s parameters. */
+	String LIST_FILTERS = "(:storeId = 0L or t.store.id = :storeId)"
+			+ " and t.salesDate >= :dateFrom and t.salesDate <= :dateTo and lower(t.salesNumber) like :number"
+			+ " and (:status = '' or t.status = :status) and (:sessionNumber = '' or t.sessionNumber = :sessionNumber)";
+
+	/** Before {@link #LIST_FILTERS} when a convention is chosen, never optional ({@link #searchByConvention}). */
+	String CONVENTION_FILTER = "t.conventionCode = :conventionCode and ";
+
+	/** A payment p of a ticket t that is an exchange's credit: {@link #exchangeCreditsBySession} says why it is read so. */
+	String EXCHANGE_CREDIT = "t.exchangeReturnNumber is not null and p.lineNo = 1"
+			+ " and not exists (select r.id from HoReturn r where r.store.id = t.store.id"
+			+ " and r.returnNumber = t.exchangeReturnNumber and coalesce(r.totalReturnAmount, 0.0) <= 0.0)";
+
 	Optional<HoTicket> findByStoreIdAndSalesNumber(Long storeId, String salesNumber);
 
 	/**
@@ -45,9 +58,7 @@ public interface HoTicketRepository extends _BaseRepository<HoTicket, Long> {
 	 * Task 2.5: the tickets list. No parameter is null (SQL Server cannot type a null date): storeId 0 = every store,
 	 * number "%" = any, status and sessionNumber "" = any; the dates are always given.
 	 */
-	@Query("select t from HoTicket t where (:storeId = 0L or t.store.id = :storeId)"
-			+ " and t.salesDate >= :dateFrom and t.salesDate <= :dateTo and lower(t.salesNumber) like :number"
-			+ " and (:status = '' or t.status = :status) and (:sessionNumber = '' or t.sessionNumber = :sessionNumber)")
+	@Query("select t from HoTicket t where " + LIST_FILTERS)
 	Page<HoTicket> search(@Param("storeId") long storeId, @Param("dateFrom") LocalDateTime dateFrom,
 			@Param("dateTo") LocalDateTime dateTo, @Param("number") String number, @Param("status") String status,
 			@Param("sessionNumber") String sessionNumber, Pageable page);
@@ -60,9 +71,7 @@ public interface HoTicketRepository extends _BaseRepository<HoTicket, Long> {
 	 * whole network's count of the largest convention 1,592 (docs/modules/conventions.md, "The convention in the
 	 * histories").
 	 */
-	@Query("select t from HoTicket t where t.conventionCode = :conventionCode and (:storeId = 0L or t.store.id = :storeId)"
-			+ " and t.salesDate >= :dateFrom and t.salesDate <= :dateTo and lower(t.salesNumber) like :number"
-			+ " and (:status = '' or t.status = :status) and (:sessionNumber = '' or t.sessionNumber = :sessionNumber)")
+	@Query("select t from HoTicket t where " + CONVENTION_FILTER + LIST_FILTERS)
 	Page<HoTicket> searchByConvention(@Param("conventionCode") String conventionCode, @Param("storeId") long storeId,
 			@Param("dateFrom") LocalDateTime dateFrom, @Param("dateTo") LocalDateTime dateTo,
 			@Param("number") String number, @Param("status") String status,
@@ -106,9 +115,7 @@ public interface HoTicketRepository extends _BaseRepository<HoTicket, Long> {
 	 */
 	@Query("select t.store.id, t.sessionNumber, p.id, p.amount from HoTicketPayment p join p.ticket t"
 			+ " where t.store.id in :storeIds and t.sessionNumber in :sessionNumbers and t.status in :statuses"
-			+ " and t.exchangeReturnNumber is not null and p.lineNo = 1"
-			+ " and not exists (select r.id from HoReturn r where r.store.id = t.store.id"
-			+ " and r.returnNumber = t.exchangeReturnNumber and coalesce(r.totalReturnAmount, 0.0) <= 0.0)")
+			+ " and " + EXCHANGE_CREDIT)
 	List<Object[]> exchangeCreditsBySession(@Param("storeIds") Collection<Long> storeIds,
 			@Param("sessionNumbers") Collection<String> sessionNumbers, @Param("statuses") Collection<String> statuses);
 
@@ -130,6 +137,10 @@ public interface HoTicketRepository extends _BaseRepository<HoTicket, Long> {
 
 	/** Task 2.5: the tickets of these stores with these numbers (the returned tickets of a returns page). */
 	List<HoTicket> findByStoreIdInAndSalesNumberIn(Collection<Long> storeIds, Collection<String> salesNumbers);
+
+	/** 3.14.0, the Excel file of the returns: [store id, number, date] of the tickets with these numbers, every store (ix_ho_ticket_sales_number). */
+	@Query("select t.store.id, t.salesNumber, t.salesDate from HoTicket t where t.salesNumber in :numbers")
+	List<Object[]> salesDatesOf(@Param("numbers") Collection<String> salesNumbers);
 
 	long countByStatus(String status);
 

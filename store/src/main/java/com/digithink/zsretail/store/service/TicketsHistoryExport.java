@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import javax.persistence.EntityManager;
 import javax.persistence.PersistenceContext;
@@ -16,6 +17,7 @@ import javax.persistence.criteria.CriteriaQuery;
 import javax.persistence.criteria.Join;
 import javax.persistence.criteria.JoinType;
 import javax.persistence.criteria.Root;
+import javax.persistence.criteria.Subquery;
 
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -23,6 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.digithink.zsretail.core.model.CashierSession;
 import com.digithink.zsretail.core.model.SalesHeader;
+import com.digithink.zsretail.core.model.SalesLine;
+import com.digithink.zsretail.core.utils.ExportLimit;
 import com.digithink.zsretail.store.dto.TicketsExportDTO;
 
 /**
@@ -31,7 +35,7 @@ import com.digithink.zsretail.store.dto.TicketsExportDTO;
  * payments by method. A few reads whatever the number of tickets: the tickets in one query (their customer, cashier,
  * session and loyalty card joined), then the lines and the payments by blocks of {@link #BLOCK} tickets. The list itself
  * reads its lines and payments ticket by ticket, fine for a page of 10, not for a month. docs/admin-pages.md,
- * "Tickets History Page", "Excel export".
+ * "Tickets History Page", "Excel export". 3.14.0: and {@link #lines}, the file "Tickets avec lignes" (docs/modules/list-exports.md).
  */
 @Service
 public class TicketsHistoryExport {
@@ -42,11 +46,18 @@ public class TicketsHistoryExport {
 	/** Ids per IN list (SQL Server takes 2,100 parameters). */
 	static final int BLOCK = 1000;
 
-	static final String LINES = "SELECT l.salesHeader.id, i.itemCode, i.name, i.variantDescription, f.name, sf.name,"
+	private static final String LINE = "SELECT l.salesHeader.id, i.itemCode, i.name, i.variantDescription, f.name, sf.name,"
 			+ " l.quantity, l.unitPrice, l.unitPriceIncludingVat, l.discountPercentage, l.discountAmount, l.vatPercent,"
-			+ " l.vatAmount, l.lineTotal, l.lineTotalIncludingVat, l.unitCost, l.sellerId FROM SalesLine l LEFT JOIN l.item i"
-			+ " LEFT JOIN i.itemFamily f LEFT JOIN i.itemSubFamily sf WHERE l.salesHeader.id IN (:ids)"
-			+ " ORDER BY l.salesHeader.id, l.id";
+			+ " l.vatAmount, l.lineTotal, l.lineTotalIncludingVat, l.unitCost, l.sellerId";
+	private static final String FROM = " FROM SalesLine l LEFT JOIN l.item i LEFT JOIN i.itemFamily f"
+			+ " LEFT JOIN i.itemSubFamily sf";
+	private static final String OF_TICKETS = " WHERE l.salesHeader.id IN (:ids) ORDER BY l.salesHeader.id, l.id";
+
+	static final String LINES = LINE + FROM + OF_TICKETS;
+
+	/** 3.14.0, "Tickets avec lignes": and where the line's discount comes from. */
+	static final String LINES_WITH_SOURCE = LINE + ", l.discountSource, p.code, p.name" + FROM
+			+ " LEFT JOIN l.promotion p" + OF_TICKETS;
 
 	/** 3.7.0, sellers B7: the sellers the lines name, any state (read only when a line names one). */
 	static final String SELLERS = "SELECT s.id, s.code, s.name FROM Seller s WHERE s.id IN (:ids)";
@@ -103,6 +114,75 @@ public class TicketsHistoryExport {
 		});
 		answer.setPaymentMethods(methods);
 		return answer;
+	}
+
+	/**
+	 * 3.14.0, the file "Tickets avec lignes": one row per line of the tickets of these filters, its ticket repeated, newest
+	 * first; a ticket without lines has one row, its item empty. {@code max} counts these rows: above it
+	 * {@link ExportLimit.TooManyRows}, nothing read. The unit cost only withCost.
+	 */
+	@Transactional(readOnly = true)
+	public List<TicketsExportDTO.TicketLine> lines(Specification<SalesHeader> filters, boolean withCost, int max) {
+		ExportLimit.check(countRows(filters), max);
+		// A ticket has a row at least; one more than the limit is asked: a sale made since the count never cuts the file
+		List<TicketsExportDTO.Ticket> tickets = tickets(filters, max + 1);
+		List<TicketsExportDTO.TicketLine> rows = new ArrayList<>();
+		for (int from = 0; from < tickets.size(); from += BLOCK) {
+			List<TicketsExportDTO.Ticket> block = tickets.subList(from, Math.min(from + BLOCK, tickets.size()));
+			Map<Long, List<Object[]>> linesById = new HashMap<>();
+			for (Object[] line : rows(LINES_WITH_SOURCE,
+					block.stream().map(TicketsExportDTO.Ticket::getId).collect(Collectors.toList()))) {
+				linesById.computeIfAbsent(((Number) line[0]).longValue(), id -> new ArrayList<>()).add(line);
+			}
+			for (TicketsExportDTO.Ticket ticket : block) {
+				List<Object[]> lines = linesById.get(ticket.getId());
+				if (lines == null) {
+					rows.add(ofTicket(ticket));
+					continue;
+				}
+				for (Object[] line : lines) {
+					TicketsExportDTO.TicketLine row = ofTicket(ticket);
+					fill(row, line, withCost);
+					row.setDiscountSource((String) line[17]);
+					row.setPromotionCode((String) line[18]);
+					row.setPromotionName((String) line[19]);
+					rows.add(row);
+				}
+			}
+			ExportLimit.check(rows.size(), max);
+		}
+		sellers(rows);
+		return rows;
+	}
+
+	/** The lines of the tickets of these filters, and one for each ticket without any. */
+	private long countRows(Specification<SalesHeader> filters) {
+		CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+		CriteriaQuery<Long> lines = cb.createQuery(Long.class);
+		Root<SalesLine> line = lines.from(SalesLine.class);
+		Root<SalesHeader> ticket = lines.from(SalesHeader.class);
+		lines.select(cb.count(line)).where(cb.equal(line.get("salesHeader").get("id"), ticket.get("id")),
+				filters.toPredicate(ticket, lines, cb));
+		CriteriaQuery<Long> empty = cb.createQuery(Long.class);
+		Root<SalesHeader> alone = empty.from(SalesHeader.class);
+		Subquery<Long> its = empty.subquery(Long.class);
+		Root<SalesLine> any = its.from(SalesLine.class);
+		its.select(any.get("id")).where(cb.equal(any.get("salesHeader").get("id"), alone.get("id")));
+		empty.select(cb.count(alone)).where(cb.not(cb.exists(its)), filters.toPredicate(alone, empty, cb));
+		return entityManager.createQuery(lines).getSingleResult() + entityManager.createQuery(empty).getSingleResult();
+	}
+
+	private static TicketsExportDTO.TicketLine ofTicket(TicketsExportDTO.Ticket ticket) {
+		TicketsExportDTO.TicketLine row = new TicketsExportDTO.TicketLine();
+		row.setTicketId(ticket.getId());
+		row.setSalesNumber(ticket.getSalesNumber());
+		row.setSalesDate(ticket.getSalesDate());
+		row.setStatus(ticket.getStatus());
+		row.setCashier(ticket.getCashier());
+		row.setSessionNumber(ticket.getSessionNumber());
+		row.setCustomerCode(ticket.getCustomerCode());
+		row.setCustomerName(ticket.getCustomerName());
+		return row;
 	}
 
 	private long count(Specification<SalesHeader> filters) {
@@ -172,6 +252,12 @@ public class TicketsHistoryExport {
 		line.setTicketId(ticket.getId());
 		line.setSalesNumber(ticket.getSalesNumber());
 		line.setSalesDate(ticket.getSalesDate());
+		fill(line, row, withCost);
+		return line;
+	}
+
+	/** The values of a row of {@link #LINES}. */
+	private static void fill(TicketsExportDTO.Line line, Object[] row, boolean withCost) {
 		line.setItemCode((String) row[1]);
 		line.setItemName((String) row[2]);
 		line.setVariantDescription((String) row[3]);
@@ -190,16 +276,15 @@ public class TicketsHistoryExport {
 			line.setUnitCost((BigDecimal) row[15]);
 		}
 		line.setSellerId(row[16] == null ? null : ((Number) row[16]).longValue());
-		return line;
 	}
 
 	/**
 	 * 3.7.0, sellers B7: each line's seller code and name (the Lignes sheet's column; none without a seller, so a store
 	 * without the module has no column). One query per block of sellers, none when no line names one.
 	 */
-	private void sellers(List<TicketsExportDTO.Line> lines) {
+	private void sellers(List<? extends TicketsExportDTO.Line> lines) {
 		List<Long> ids = new ArrayList<>(lines.stream().map(TicketsExportDTO.Line::getSellerId)
-				.filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new)));
+				.filter(java.util.Objects::nonNull).collect(Collectors.toCollection(java.util.LinkedHashSet::new)));
 		Map<Long, Object[]> byId = new HashMap<>();
 		for (int from = 0; from < ids.size(); from += BLOCK) {
 			for (Object[] row : rows(SELLERS, ids.subList(from, Math.min(from + BLOCK, ids.size())))) {

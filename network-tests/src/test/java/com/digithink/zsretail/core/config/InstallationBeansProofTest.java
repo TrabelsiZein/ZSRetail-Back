@@ -93,7 +93,7 @@ class InstallationBeansProofTest {
 	static final List<String> ERP_CONDITIONS = Arrays.asList("OnErpAbilityCondition", "OnErpConnectorCondition");
 
 	/** Every class and @Bean method these questions decide, by name: a lost or new annotation shows here. */
-	static final int EXPECTED_DECIDED = 232; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
+	static final int EXPECTED_DECIDED = 235; // RFID: 3 services, the reader, 3 APIs; tags: 2 services, the check, the API;
 	// POS: the sale tags hook, the POS service and its API; item variants (ZEN), step 9: the stores'
 	// ERP customers for the invoices read (HoErpInvoiceCustomers); 3.1.1, orders to the head office: the API, the
 	// service, the status writer, the draft index (store); the reception and admin APIs, the service, the posting
@@ -175,7 +175,9 @@ class InstallationBeansProofTest {
 	// 3.13.0, the users of the stores from the head office: its list, its rules, its history, its API (HEAD_OFFICE_USERS), the store's
 	// writer, switch-off, events, handler and state API (USERS_FROM_HEAD_OFFICE) (218 to 227)
 	// 3.14.0, the ERP jobs of the stores from the head office: the handler of a linked store (StoreJobsDownHandler,
-	// LINKED_TO_HEAD_OFFICE) (227 to 228); its side of them: the link, the actions, the history, the API (STORE_JOBS) (228 to 232)
+	// LINKED_TO_HEAD_OFFICE) (227 to 228); its side of them: the link, the actions, the history, the API (STORE_JOBS) (228 to 232);
+	// 3.14.0, the Excel files of the lists: the returns, the tickets and the address (HoReturnsExport, HoTicketsExport, HoListExportAPI,
+	// HEAD_OFFICE) (232 to 235)
 
 	/** True for an annotation whose condition is an installation question (a class of config, not an ERP one). */
 	static boolean isQuestion(Annotation annotation) {

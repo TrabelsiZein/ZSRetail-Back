@@ -35,6 +35,8 @@ import com.digithink.zsretail.store.exception.TillRightRequiredException;
 import com.digithink.zsretail.store.service.SalesHeaderService;
 import com.digithink.zsretail.store.service.SessionReportService;
 import com.digithink.zsretail.store.service.TicketsHistoryExport;
+import com.digithink.zsretail.core.security.ApiRightsGuard;
+import com.digithink.zsretail.core.utils.ExportLimit;
 import com.digithink.zsretail.store.posmachine.service.SessionPosMachineService;
 
 import lombok.extern.log4j.Log4j2;
@@ -46,6 +48,9 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 
 	/** 3.1.2: the right to see the unit costs of the ticket lines (the admin ticket detail). */
 	public static final String MARGINS_PERMISSION = "read:admin-margins";
+
+	/** The right of the Tickets history page. */
+	static final String HISTORY_PERMISSION = "read:tickets-history";
 
 	/** 3.4.0, event log step 3: a request refused 403 TILL_RIGHT_REQUIRED writes TILL_RIGHT_REFUSED. */
 	@Autowired(required = false)
@@ -947,6 +952,40 @@ public class SalesHeaderAPI extends _BaseController<SalesHeader, Long, SalesHead
 					TicketsHistoryExport.MAX_TICKETS));
 		} catch (Exception e) {
 			log.error("SalesHeaderAPI::exportTicketsHistory:error: " + getDetailedMessage(e), e);
+			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+					.body(createErrorResponse(getDetailedMessage(e)));
+		}
+	}
+
+	/**
+	 * 3.14.0, the Excel file "Tickets avec lignes" (docs/modules/list-exports.md): GET /sales-header/history/lines/export with
+	 * the list's filters (the parameters of {@link #exportTicketsHistory}): {rows, withCost}, one row per line, the unit cost
+	 * only with read:admin-margins. 403 without the page's right; 409 EXPORT_TOO_MANY_ROWS above 50,000 rows, no file then.
+	 */
+	@GetMapping("/history/lines/export")
+	public ResponseEntity<?> exportTicketLines(
+			@org.springframework.web.bind.annotation.RequestParam Map<String, String> f) {
+		if (!currentUserProvider.currentUserHasPermission(HISTORY_PERMISSION)) {
+			Map<String, Object> body = new HashMap<>();
+			body.put("error", "Missing right " + HISTORY_PERMISSION);
+			body.put("code", ApiRightsGuard.RIGHT_MISSING);
+			return ResponseEntity.status(HttpStatus.FORBIDDEN).body(body);
+		}
+		try {
+			boolean withCost = currentUserProvider.currentUserHasPermission(MARGINS_PERMISSION);
+			Map<String, Object> answer = new HashMap<>();
+			answer.put("withCost", withCost);
+			answer.put("rows", ticketsHistoryExport.lines(SalesHeaderService
+					.ticketsHistorySpec(f.get("dateFrom"), f.get("dateTo"), f.get("status"), f.get("syncStatus"),
+							f.get("paymentMethodId"), f.get("search"), f.get("minPrice"), f.get("maxPrice"),
+							f.get("familyId"), f.get("subFamilyId"), f.get("cashierId"), f.get("sessionNumber"))
+					.and(SessionPosMachineService.ofSessionOn(f.get("posMachineId")))
+					.and(SalesHeaderService.ofConvention(f.get("conventionId"))), withCost, ExportLimit.MAX_ROWS));
+			return ResponseEntity.ok(answer);
+		} catch (ExportLimit.TooManyRows e) {
+			return ResponseEntity.status(HttpStatus.CONFLICT).body(e.body());
+		} catch (Exception e) {
+			log.error("SalesHeaderAPI::exportTicketLines:error: " + getDetailedMessage(e), e);
 			return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
 					.body(createErrorResponse(getDetailedMessage(e)));
 		}

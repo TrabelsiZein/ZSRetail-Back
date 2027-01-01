@@ -36,6 +36,7 @@ import com.digithink.zsretail.core.model.enumeration.SessionStatus;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
 import com.digithink.zsretail.core.repository.ItemRepository;
 import com.digithink.zsretail.core.repository.PaymentMethodRepository;
+import com.digithink.zsretail.core.utils.ExportLimit;
 import com.digithink.zsretail.headoffice.model.HoReturn;
 import com.digithink.zsretail.headoffice.model.HoReturnLine;
 import com.digithink.zsretail.headoffice.model.HoSession;
@@ -68,6 +69,8 @@ public class ConsolidatedSalesService {
 			TransactionStatus.REFUNDED.name());
 
 	static final List<String> FINISHED_RETURNS = Collections.singletonList(TransactionStatus.COMPLETED.name());
+
+	private static final Sort SESSIONS_ORDER = Sort.by(Sort.Order.desc("openedAt"), Sort.Order.desc("id"));
 
 	static final int DEFAULT_SIZE = 10;
 	static final int MAX_SIZE = 200;
@@ -132,7 +135,7 @@ public class ConsolidatedSalesService {
 	public Map<String, Object> sessions(HistoryQuery query) {
 		Page<HoSession> page = sessions.search(query.getStoreId(), query.getDateFrom(), query.getDateTo(),
 				query.getNumber(), query.getStatus(),
-				query.pageable(Sort.by(Sort.Order.desc("openedAt"), Sort.Order.desc("id"))));
+				query.pageable(SESSIONS_ORDER));
 		Map<Long, Store> storesById = storesById();
 		Map<String, SessionTotals> totals = sessionTotals(page.getContent());
 		Set<String> scannedCodes = scannedMethodCodes();
@@ -142,6 +145,39 @@ public class ConsolidatedSalesService {
 					scannedFaceGap(session, scannedCodes)));
 		}
 		return pageOf(page, rows);
+	}
+
+	/**
+	 * 3.14.0, the Excel file of the Sessions page (docs/modules/list-exports.md): the list's rows, for every session of its
+	 * filters. Throws {@link ExportLimit.TooManyRows} above {@code max}. The query's page is not read.
+	 */
+	@Transactional(readOnly = true)
+	public List<Map<String, Object>> sessionsExport(HistoryQuery q, int max) {
+		ExportLimit.check(sessions.countList(q.storeId, q.dateFrom, q.dateTo, q.number, q.status), max);
+		// One more than the limit: sessions received since the count never cut the file
+		List<HoSession> found = sessions.search(q.storeId, q.dateFrom, q.dateTo, q.number, q.status,
+				PageRequest.of(0, max + 1, SESSIONS_ORDER)).getContent();
+		ExportLimit.check(found.size(), max);
+		Map<String, SessionTotals> totals = totalsOf(
+				sessions.salesOfList(q.storeId, q.dateFrom, q.dateTo, q.number, q.status, FINISHED_TICKETS),
+				sessions.exchangeCreditsOfList(q.storeId, q.dateFrom, q.dateTo, q.number, q.status, FINISHED_TICKETS),
+				sessions.returnsOfList(q.storeId, q.dateFrom, q.dateTo, q.number, q.status, FINISHED_RETURNS));
+		// scannedFaceGap's rule, without reading the counts of every session
+		Map<Long, Double> gaps = new HashMap<>();
+		for (Object[] row : sessions.scannedOfList(q.storeId, q.dateFrom, q.dateTo, q.number, q.status)) {
+			gaps.merge((Long) row[0], doubleOf(row[1]) - doubleOf(row[2]), Double::sum);
+		}
+		Set<String> codes = scannedMethodCodes();
+		Set<Long> counted = codes.isEmpty() ? Collections.emptySet()
+				: new HashSet<>(sessions.countedWith(q.storeId, q.dateFrom, q.dateTo, q.number, q.status, codes));
+		Map<Long, Store> storesById = storesById();
+		List<Map<String, Object>> rows = new ArrayList<>(found.size());
+		for (HoSession session : found) {
+			Double gap = gaps.containsKey(session.getId()) ? gaps.get(session.getId())
+					: counted.contains(session.getId()) ? null : Double.valueOf(0.0);
+			rows.add(sessionRow(session, storesById, totals.getOrDefault(key(session), new SessionTotals()), gap));
+		}
+		return rows;
 	}
 
 	@Transactional(readOnly = true)
@@ -662,42 +698,46 @@ public class ConsolidatedSalesService {
 
 	/** Sales and returns of each session of the page, from its own store's tickets and returns. */
 	private Map<String, SessionTotals> sessionTotals(List<HoSession> page) {
-		Map<String, SessionTotals> totals = new HashMap<>();
 		if (page.isEmpty()) {
-			return totals;
+			return Collections.emptyMap();
 		}
 		Set<Long> storeIds = new HashSet<>();
 		Set<String> numbers = new HashSet<>();
 		for (HoSession session : page) {
 			storeIds.add(session.getStore().getId());
 			numbers.add(session.getSessionNumber());
-			totals.put(key(session), new SessionTotals());
 		}
-		for (Object[] row : tickets.salesBySession(storeIds, numbers, FINISHED_TICKETS)) {
-			SessionTotals total = totals.get(row[0] + "|" + row[1]);
-			if (total != null) { // the store and number lists are crossed
-				total.salesCount = longOf(row[2]);
-				total.salesAmount = doubleOf(row[3]);
-			}
+		return totalsOf(tickets.salesBySession(storeIds, numbers, FINISHED_TICKETS),
+				tickets.exchangeCreditsBySession(storeIds, numbers, FINISHED_TICKETS),
+				returns.returnsBySession(storeIds, numbers, FINISHED_RETURNS));
+	}
+
+	/**
+	 * By "storeId|session number", from the rows of salesBySession, exchangeCreditsBySession and returnsBySession; a session
+	 * of no row has none. The store and number lists of a page are crossed: some of these sessions may not be of the page.
+	 */
+	private static Map<String, SessionTotals> totalsOf(List<Object[]> sales, List<Object[]> credits, List<Object[]> returned) {
+		Map<String, SessionTotals> totals = new HashMap<>();
+		Function<Object[], SessionTotals> of = row -> totals.computeIfAbsent(row[0] + "|" + row[1], key -> new SessionTotals());
+		for (Object[] row : sales) {
+			SessionTotals total = of.apply(row);
+			total.salesCount = longOf(row[2]);
+			total.salesAmount = doubleOf(row[3]);
 		}
-		for (Object[] row : tickets.exchangeCreditsBySession(storeIds, numbers, FINISHED_TICKETS)) {
-			SessionTotals total = totals.get(row[0] + "|" + row[1]);
-			if (total != null) {
-				total.exchangeCredit += doubleOf(row[3]);
-				total.exchangeCreditPayments.add(longOf(row[2]));
-			}
+		for (Object[] row : credits) {
+			SessionTotals total = of.apply(row);
+			total.exchangeCredit += doubleOf(row[3]);
+			total.exchangeCreditPayments.add(longOf(row[2]));
 		}
-		for (Object[] row : returns.returnsBySession(storeIds, numbers, FINISHED_RETURNS)) {
-			SessionTotals total = totals.get(row[0] + "|" + row[1]);
-			if (total != null) {
-				double amount = doubleOf(row[4]);
-				total.returnsCount += longOf(row[3]);
-				total.returnsAmount += amount;
-				if (ReturnType.SIMPLE_RETURN.name().equals(row[2])) {
-					total.simpleReturnsAmount += amount;
-				} else if (ReturnType.RETURN_VOUCHER.name().equals(row[2])) {
-					total.voucherReturnsAmount += amount;
-				}
+		for (Object[] row : returned) {
+			SessionTotals total = of.apply(row);
+			double amount = doubleOf(row[4]);
+			total.returnsCount += longOf(row[3]);
+			total.returnsAmount += amount;
+			if (ReturnType.SIMPLE_RETURN.name().equals(row[2])) {
+				total.simpleReturnsAmount += amount;
+			} else if (ReturnType.RETURN_VOUCHER.name().equals(row[2])) {
+				total.voucherReturnsAmount += amount;
 			}
 		}
 		return totals;
