@@ -287,6 +287,7 @@ GET /admin/headoffice/returns/export | - | read:admin-headoffice-returns
 GET /admin/headoffice/returns/lines/export | - | read:admin-headoffice-returns
 GET /admin/headoffice/tickets/export | - | read:admin-headoffice-tickets
 GET /admin/headoffice/tickets/lines/export | - | read:admin-headoffice-tickets
+GET /admin/headoffice/vouchers/export | - | read:admin-headoffice-vouchers
 
 # The link of the stores: another door, with the key of the store (HeadOfficeApiSecurityConfig)
 POST /ho/communication/events | - | OPEN the key of the store is the check

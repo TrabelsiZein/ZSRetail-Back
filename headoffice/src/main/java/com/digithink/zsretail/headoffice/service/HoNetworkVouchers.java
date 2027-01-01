@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.utils.ExportLimit;
 import com.digithink.zsretail.core.utils.Quantities;
 import com.digithink.zsretail.headoffice.model.HoVoucher;
 import com.digithink.zsretail.headoffice.model.HoVoucherUse;
@@ -43,6 +44,8 @@ public class HoNetworkVouchers {
 
 	static final int DEFAULT_SIZE = 20;
 	static final int MAX_SIZE = 100;
+	/** 3.14.0, the Excel file: voucher ids per IN list (SQL Server takes 2,100 parameters). */
+	static final int BLOCK = 1000;
 
 	private final HoVoucherRepository vouchers;
 	private final HoVoucherUseRepository uses;
@@ -58,27 +61,58 @@ public class HoNetworkVouchers {
 	public Map<String, Object> page(Long storeId, String status, String number, Integer page, Integer size) {
 		int pageNumber = page == null || page < 0 ? 0 : page;
 		int pageSize = size == null || size < 1 ? DEFAULT_SIZE : Math.min(size, MAX_SIZE);
-		String statusFilter = blank(status) ? null : status.trim().toUpperCase(Locale.ROOT);
-		String numberFilter = blank(number) ? null : "%" + number.trim().toUpperCase(Locale.ROOT) + "%";
-		Page<HoVoucher> found = vouchers.search(storeId, statusFilter, numberFilter, PageRequest.of(pageNumber, pageSize));
-		List<Long> ids = found.getContent().stream().map(HoVoucher::getId).collect(Collectors.toList());
-		Map<Long, List<HoVoucherUse>> byVoucher = new HashMap<>();
-		if (!ids.isEmpty()) {
-			for (HoVoucherUse use : uses.findByVoucherIds(ids)) {
-				byVoucher.computeIfAbsent(use.getVoucher().getId(), key -> new ArrayList<>()).add(use);
-			}
-		}
-		List<Map<String, Object>> rows = new ArrayList<>();
-		for (HoVoucher voucher : found.getContent()) {
-			rows.add(row(voucher, byVoucher.getOrDefault(voucher.getId(), new ArrayList<>())));
-		}
+		Page<HoVoucher> found = vouchers.search(storeId, statusFilter(status), numberFilter(number),
+				PageRequest.of(pageNumber, pageSize));
 		Map<String, Object> answer = new LinkedHashMap<>();
-		answer.put("content", rows);
+		answer.put("content", rows(found.getContent()));
 		answer.put("totalElements", found.getTotalElements());
 		answer.put("page", pageNumber);
 		answer.put("size", pageSize);
 		answer.put("summary", summary());
 		return answer;
+	}
+
+	/**
+	 * 3.14.0, the Excel file (docs/modules/list-exports.md): the page's rows, each with its uses, for every voucher of the
+	 * filters. Throws {@link ExportLimit.TooManyRows} above {@code max} vouchers, or {@code max} uses (the second sheet).
+	 */
+	@Transactional(readOnly = true)
+	public List<Map<String, Object>> export(Long storeId, String status, String number, int max) {
+		String view = statusFilter(status);
+		String part = numberFilter(number);
+		ExportLimit.check(vouchers.countList(storeId, view, part), max);
+		ExportLimit.check(vouchers.countListUses(storeId, view, part), max);
+		// One more than the limit: vouchers received since the count never cut the file
+		List<HoVoucher> found = vouchers.search(storeId, view, part, PageRequest.of(0, max + 1)).getContent();
+		ExportLimit.check(found.size(), max);
+		List<Map<String, Object>> rows = new ArrayList<>(found.size());
+		for (int from = 0; from < found.size(); from += BLOCK) {
+			rows.addAll(rows(found.subList(from, Math.min(from + BLOCK, found.size()))));
+		}
+		return rows;
+	}
+
+	/** One query for the uses of these vouchers. */
+	private List<Map<String, Object>> rows(List<HoVoucher> list) {
+		Map<Long, List<HoVoucherUse>> byVoucher = new HashMap<>();
+		if (!list.isEmpty()) {
+			for (HoVoucherUse use : uses.findByVoucherIds(list.stream().map(HoVoucher::getId).collect(Collectors.toList()))) {
+				byVoucher.computeIfAbsent(use.getVoucher().getId(), key -> new ArrayList<>()).add(use);
+			}
+		}
+		List<Map<String, Object>> rows = new ArrayList<>();
+		for (HoVoucher voucher : list) {
+			rows.add(row(voucher, byVoucher.getOrDefault(voucher.getId(), new ArrayList<>())));
+		}
+		return rows;
+	}
+
+	private static String statusFilter(String status) {
+		return blank(status) ? null : status.trim().toUpperCase(Locale.ROOT);
+	}
+
+	private static String numberFilter(String number) {
+		return blank(number) ? null : "%" + number.trim().toUpperCase(Locale.ROOT) + "%";
 	}
 
 	/** The tiles of the page. */

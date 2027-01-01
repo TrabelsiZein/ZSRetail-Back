@@ -10,7 +10,7 @@ with the store always in the first two columns. The store's own Tickets page has
 | Tickets | `GET /admin/headoffice/tickets/export` | `read:admin-headoffice-tickets` | step 2, built |
 | Tickets with lines | `GET /admin/headoffice/tickets/lines/export` | the same | step 2, built |
 | Tickets with lines, of a store | `GET /sales-header/history/lines/export` | `read:tickets-history` | step 3, built |
-| Network vouchers | | | step 4 |
+| Network vouchers, and their uses | `GET /admin/headoffice/vouchers/export` | `read:admin-headoffice-vouchers` | step 4, built |
 | Sessions | | | step 5 |
 | Store orders, Loyalty transactions, ERP invoices | | | step 6 |
 
@@ -84,6 +84,21 @@ list), then the dates of their original tickets by blocks of 1,000 numbers.
 - "Retours avec lignes": the return (store, n°, date, type, status, original ticket and its store, cashier, session), then the item, its seller,
   quantity, unit prices, totals and the line's note. The copies of the returns carry no VAT rate nor discount by line.
 
+## The network's vouchers
+
+One file, two sheets (`HoNetworkVouchers.export`): **the page's own rows**, each with its uses, for every voucher of the filters. The button
+is on the tab "Bons" only, not on "Réservations non confirmées".
+
+- "Bons": issuing store, voucher n°, return n°, date, expiry, amount, used outside the headoffice, on hold, confirmed, rest, status.
+  "Abandonné par le client" and "Dépassé de" only when a row fills them.
+- **"Utilisé hors headoffice"** is the page's "Utilisé": what the issuing store took without the headoffice. Empty, not 0, when the store has
+  not told it (the page says "inconnu"); the rest then counts it as 0, as on the page.
+- **"Abandonné par le client" is not written on the page**, which only takes it off the rest: without it the file's rest could not be found again.
+- "Utilisations": one row per use, as the page shows them under a voucher: the voucher and its issuing store first (two stores may have the
+  same number), then the store that took it, its ticket, the amount, the dates and the status. **The issuing store's own uses are there
+  too** when they went through the headoffice: they are part of "Réservé" and "Confirmé".
+- The limit counts each sheet on its own. Read: two counts, the vouchers in one query, their uses by blocks of 1,000 vouchers.
+
 ## Adding a list
 
 1. Back end: a service that calls `ExportLimit.check` with the count before it reads, with the filters of the list; an address in
@@ -91,4 +106,4 @@ list), then the dates of their original tickets by blocks of 1,000 numbers.
 2. Front: its columns in `libs/list-exports.js`, their labels in `admin.listExports.cols`, the mixin `libs/list-export-mixin.js`
    (`exportList`, `exporting`) and `<excel-export-button>` in the page's `extra-actions` (`choices`: a menu of files): disabled with a spinner while the file is prepared.
 
-Tests: `HoReturnsExportTest`, `HoTicketsExportTest`, `TicketsHistoryExportTest` (H2, the real queries), `TicketLinesExportAPITest`, `ApiRightsGuardTest`, `ApiRightsListTest`; front `tools/list-exports-check.mjs`.
+Tests: `HoReturnsExportTest`, `HoTicketsExportTest`, `HoVouchersExportTest`, `TicketsHistoryExportTest` (H2, the real queries), `TicketLinesExportAPITest`, `ApiRightsGuardTest`, `ApiRightsListTest`; front `tools/list-exports-check.mjs`.

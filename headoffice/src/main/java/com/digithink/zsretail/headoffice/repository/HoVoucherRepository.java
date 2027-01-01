@@ -48,16 +48,25 @@ public interface HoVoucherRepository extends _BaseRepository<HoVoucher, Long> {
 			+ " or (:view in ('OPEN', 'CLOSED') and v.status = :view and " + COUNTED_USES + " < " + REGISTRY_REST
 			+ " - 0.0005))";
 
+	/** The page's filters, shared by the list and its Excel file (3.14.0). */
+	String LIST_FILTERS = "(:storeId is null or v.store.id = :storeId) and " + VIEW
+			+ " and (:number is null or upper(v.voucherNumber) like :number)";
+
+	/** 3.14.0, the Excel file: how many vouchers it would have. */
+	@Query("select count(v) from HoVoucher v where " + LIST_FILTERS)
+	long countList(@Param("storeId") Long storeId, @Param("view") String view, @Param("number") String number);
+
+	/** 3.14.0, the Excel file's second sheet: how many uses these vouchers have. */
+	@Query("select count(x) from HoVoucherUse x join x.voucher v where " + LIST_FILTERS)
+	long countListUses(@Param("storeId") Long storeId, @Param("view") String view, @Param("number") String number);
+
 	/**
 	 * 3.7.0, exchange part 3g: the network's vouchers for the "Bons du réseau" page, newest first, their store fetched;
 	 * each filter ignored when null ({@code number}: a part of it, any case, given as %PART%). After the step 3 screen
 	 * test, {@code view} is the page's status, not the stored one ({@link #VIEW}).
 	 */
-	@Query(value = "select v from HoVoucher v join fetch v.store s where (:storeId is null or s.id = :storeId)"
-			+ " and " + VIEW + " and (:number is null or upper(v.voucherNumber) like :number)"
-			+ " order by v.voucherDate desc, v.id desc",
-			countQuery = "select count(v) from HoVoucher v where (:storeId is null or v.store.id = :storeId)"
-					+ " and " + VIEW + " and (:number is null or upper(v.voucherNumber) like :number)")
+	@Query(value = "select v from HoVoucher v join fetch v.store s where " + LIST_FILTERS
+			+ " order by v.voucherDate desc, v.id desc", countQuery = "select count(v) from HoVoucher v where " + LIST_FILTERS)
 	Page<HoVoucher> search(@Param("storeId") Long storeId, @Param("view") String view, @Param("number") String number,
 			Pageable page);
 

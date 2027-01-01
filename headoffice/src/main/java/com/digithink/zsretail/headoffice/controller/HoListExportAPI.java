@@ -19,6 +19,7 @@ import com.digithink.zsretail.core.security.ApiRightsGuard;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.utils.ExportLimit;
 import com.digithink.zsretail.headoffice.service.ConsolidatedSalesService.HistoryQuery;
+import com.digithink.zsretail.headoffice.service.HoNetworkVouchers;
 import com.digithink.zsretail.headoffice.service.HoReturnsExport;
 import com.digithink.zsretail.headoffice.service.HoTicketsExport;
 
@@ -38,11 +39,14 @@ public class HoListExportAPI {
 
 	private final HoTicketsExport tickets;
 	private final HoReturnsExport returns;
+	private final HoNetworkVouchers vouchers;
 	private final CurrentUserProvider users;
 
-	public HoListExportAPI(HoTicketsExport tickets, HoReturnsExport returns, CurrentUserProvider users) {
+	public HoListExportAPI(HoTicketsExport tickets, HoReturnsExport returns, HoNetworkVouchers vouchers,
+			CurrentUserProvider users) {
 		this.tickets = tickets;
 		this.returns = returns;
+		this.vouchers = vouchers;
 		this.users = users;
 	}
 
@@ -91,6 +95,13 @@ public class HoListExportAPI {
 		return file(RETURNS, () -> rows(returns.lines(
 				HistoryQuery.of(null, null, storeId, dateFrom, dateTo, returnNumber, status, sessionNumber),
 				ExportLimit.MAX_ROWS)));
+	}
+
+	/** The page's rows, each with its {@code uses}: the two sheets of the file; the limit counts each sheet. */
+	@GetMapping("/vouchers/export")
+	public ResponseEntity<?> vouchers(@RequestParam(required = false) Long storeId,
+			@RequestParam(required = false) String status, @RequestParam(required = false) String number) {
+		return file(HoVoucherHoldsAPI.READ, () -> rows(vouchers.export(storeId, status, number, ExportLimit.MAX_ROWS)));
 	}
 
 	private static Map<String, List<?>> rows(List<?> rows) {
