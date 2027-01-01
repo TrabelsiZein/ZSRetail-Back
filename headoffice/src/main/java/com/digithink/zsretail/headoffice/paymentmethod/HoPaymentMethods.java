@@ -1,5 +1,6 @@
 package com.digithink.zsretail.headoffice.paymentmethod;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,8 +26,11 @@ import com.digithink.zsretail.core.repository.PaymentMethodRepository;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.service.GeneralSetupChangeListener;
 import com.digithink.zsretail.core.service.PaymentMethodHeadOffice;
+import com.digithink.zsretail.core.service.PaymentMethodOldCodes;
 import com.digithink.zsretail.core.service.PaymentMethodService;
 import com.digithink.zsretail.core.service.PaymentMethodService.Refusal;
+import com.digithink.zsretail.headoffice.model.Store;
+import com.digithink.zsretail.headoffice.repository.StoreRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
@@ -35,12 +39,13 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  * .md). The API and the rules are core's (PaymentMethodAPI, AcceptedTicketAPI); here, what a head office adds:
  * <ul>
  * <li>the cash and the return voucher are always active: a store cannot sell nor give a voucher without them;</li>
- * <li>once the list was validated, a method without a fixed type is known by its code in the stores: its code and its
- * behaviour never change and it is never deleted (a store may have sold with it: the same code created again with another
- * behaviour would be refused there). Switch it off, and create another. Before the first validation no store received
- * anything: they can be corrected and deleted;</li>
- * <li>a code that may change changes once the user confirmed it: the ERP receives it, and the conventions follow in the same
- * transaction;</li>
+ * <li>once the list was validated, a method without a fixed type keeps its behaviour and is never deleted (a store may have sold
+ * with it: the same code created again with another behaviour would be refused there). Switch it off, and create another.
+ * Before the first validation no store received anything: they can be corrected and deleted;</li>
+ * <li>a code changes once the user confirmed it: the ERP receives it, and the conventions follow in the same transaction;</li>
+ * <li>3.14.0: the stores know a method without a fixed type by its code only, so the codes it had are kept ({@link
+ * PaymentMethodOldCodes}) and travel with the list. Once the list was validated an old code is never another method's
+ * (OLD_CODE); before, another method may take it and the first one loses it. The method itself may take it back;</li>
  * <li>the four settings of the cards travel with the list: General setup never creates, writes over nor deletes their rows (POST,
  * DELETE), their value changes on the card or by its PUT, which make a version and a line of history.</li>
  * </ul>
@@ -58,11 +63,13 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 	private final CurrentUserProvider users;
 	private final EntityManager entities;
 	private final ObjectMapper mapper;
+	private final StoreRepository stores;
 	private final TransactionTemplate transaction;
 
 	public HoPaymentMethods(PaymentMethodRepository methods, GeneralSetupRepository settings, HoPaymentMethodLists lists,
 			HoPaymentMethodHistory history, ConventionMethodCodes conventions, CurrentUserProvider users, EntityManager entities,
-			ObjectMapper mapper, PlatformTransactionManager transactions) {
+			ObjectMapper mapper, StoreRepository stores, PlatformTransactionManager transactions) {
+		this.stores = stores;
 		this.history = history;
 		this.methods = methods;
 		this.settings = settings;
@@ -83,27 +90,67 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 					+ " office: every store needs the cash and the return voucher.");
 		}
 		if (before == null) {
+			checkNotAnOldCode(method);
 			return;
 		}
-		boolean codeChanged = !before.getCode().equals(method.getCode());
-		if (method.getType() == null && addedMethodsLocked()) {
-			if (codeChanged) {
-				throw new Refusal("CODE_LOCKED", "The code " + before.getCode() + " cannot change: the stores know the payment"
-						+ " method by it. Create another payment method.");
-			}
-			if (PaymentMethodService.behaviour(before) != PaymentMethodService.behaviour(method)) {
-				throw new Refusal("BEHAVIOUR_LOCKED", "The behaviour of the payment method " + before.getCode()
-						+ " cannot change at the head office. Create another payment method.");
-			}
+		// What the request read may be older than the lock: the code and the old codes are the row's as it is now
+		PaymentMethod now = methods.findById(method.getId()).orElse(before);
+		method.setOldCodes(now.getOldCodes());
+		String code = now.getCode();
+		if (method.getType() == null && addedMethodsLocked()
+				&& PaymentMethodService.behaviour(before) != PaymentMethodService.behaviour(method)) {
+			throw new Refusal("BEHAVIOUR_LOCKED", "The behaviour of the payment method " + code
+					+ " cannot change at the head office. Create another payment method.");
 		}
-		if (codeChanged && !codeChangeConfirmed) {
-			Map<String, String> details = new LinkedHashMap<>();
-			details.put("oldCode", before.getCode());
-			details.put("newCode", method.getCode());
-			details.put("conventions", String.valueOf(conventions.naming(Collections.singletonList(before.getCode()))));
-			throw new Refusal(CODE_CHANGE_UNCONFIRMED, "The code " + before.getCode() + " becomes " + method.getCode()
-					+ " in every store and for the ERP: confirm it.", details);
+		if (code.equals(method.getCode())) {
+			return;
 		}
+		checkNotAnOldCode(method);
+		if (!codeChangeConfirmed) {
+			throw new Refusal(CODE_CHANGE_UNCONFIRMED, "The code " + code + " becomes " + method.getCode()
+					+ " in every store and for the ERP: confirm it.", codeChange(method, code));
+		}
+	}
+
+	/** 3.14.0: once the list was validated, a code another method had stays its own: a store may still know it by this code. */
+	private void checkNotAnOldCode(PaymentMethod method) {
+		if (!addedMethodsLocked()) {
+			return;
+		}
+		methods.findAll().stream().filter(other -> !other.getId().equals(method.getId()))
+				.filter(other -> PaymentMethodOldCodes.has(other, method.getCode())).findFirst().ifPresent(other -> {
+					Map<String, String> details = new LinkedHashMap<>();
+					details.put("code", method.getCode());
+					details.put("name", other.getName());
+					throw new Refusal("OLD_CODE", "The code " + method.getCode() + " was the one of the payment method "
+							+ other.getName() + ": a store may still know it by this code.", details);
+				});
+	}
+
+	/**
+	 * What the user confirms: {oldCode, newCode, conventions: how many name the old code}; 3.14.0, only when there are some,
+	 * olderStores: the stores that follow and do not know old codes (a method without a type: they make a second one), and
+	 * ownStores: when a convention follows, the stores that manage their own methods and receive it: they keep the old code.
+	 */
+	private Map<String, String> codeChange(PaymentMethod method, String code) {
+		Map<String, String> details = new LinkedHashMap<>();
+		int naming = conventions.naming(Collections.singletonList(code));
+		details.put("oldCode", code);
+		details.put("newCode", method.getCode());
+		details.put("conventions", String.valueOf(naming));
+		if (PaymentMethodOldCodes.same(code, method.getCode())) {
+			return details; // another writing of the same code: every store finds it
+		}
+		List<Store> all = stores.findAll();
+		String older = method.getType() != null ? "" : PaymentMethodStores.names(all, PaymentMethodStores::ignoresOldCodes);
+		String own = naming == 0 ? "" : PaymentMethodStores.names(all, PaymentMethodStores::managesItsOwnWithConventions);
+		if (!older.isEmpty()) {
+			details.put("olderStores", older);
+		}
+		if (!own.isEmpty()) {
+			details.put("ownStores", own);
+		}
+		return details;
 	}
 
 	@Override
@@ -115,7 +162,7 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 	public Optional<Refusal> deletionRefusal(PaymentMethod method) {
 		if (method.getType() == null && addedMethodsLocked()) {
 			return Optional.of(new Refusal("DELETE_LOCKED", "The payment method " + method.getCode() + " cannot be deleted any"
-					+ " more: the list was validated and the stores know it by its code. Switch it off instead."));
+					+ " more: the list was validated and the stores may have it. Switch it off instead."));
 		}
 		return Optional.empty();
 	}
@@ -147,12 +194,38 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 					renamed.put(code, after.get(id));
 				}
 			});
+			keepOldCodes(before, after);
 			String user = users.getCurrentUserName();
 			int followed = conventions.follow(renamed, after.values(), user);
 			history.compared(user, listBefore, lists.content(), renamed);
 			lists.publish();
 			return renamed.isEmpty() ? answer : withConventions(answer, followed);
 		});
+	}
+
+	/**
+	 * 3.14.0: a method without a type whose code changed keeps the one it had, the last one; the code it takes back is no old
+	 * code any more, nor one that another method took (before the validation only: after it, {@link #checkNotAnOldCode}).
+	 */
+	private void keepOldCodes(Map<Long, String> before, Map<Long, String> after) {
+		if (before.equals(after)) {
+			return;
+		}
+		for (PaymentMethod method : methods.findAll()) {
+			List<String> stored = PaymentMethodOldCodes.of(method);
+			List<String> kept = new ArrayList<>(stored);
+			String was = before.get(method.getId());
+			if (method.getType() == null && was != null) {
+				kept.removeIf(old -> PaymentMethodOldCodes.same(old, was));
+				kept.add(was);
+			}
+			kept.removeIf(old -> after.values().stream().anyMatch(code -> PaymentMethodOldCodes.same(old, code)));
+			if (!kept.equals(stored)) {
+				PaymentMethodOldCodes.set(method, kept);
+				methods.save(method);
+			}
+		}
+		entities.flush();
 	}
 
 	/**

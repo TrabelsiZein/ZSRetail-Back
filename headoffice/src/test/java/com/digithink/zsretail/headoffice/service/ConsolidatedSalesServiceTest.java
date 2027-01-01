@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -216,6 +217,7 @@ class ConsolidatedSalesServiceTest {
 				meal.setCode("TICKET_RESTAURANT");
 				meal.setName("Ticket Restaurant");
 				meal.setBehaviour(PaymentMethodBehaviour.SCANNED_TICKETS);
+				meal.setOldCodes("[\"TICKET-RESTO\"]"); // 3.14.0
 				return Arrays.asList(meal);
 			}
 			return UNHANDLED;
@@ -689,6 +691,48 @@ class ConsolidatedSalesServiceTest {
 		HoSalesCopyMapper.apply(session, copy);
 		assertTrue(session.getScanned().isEmpty());
 		assertNull(content(service.sessions(query(1L, null, null, "S8", null))).get(0).get("cashDifference"));
+	}
+
+	@Test
+	@DisplayName("3.14.0: the code changed while the session was open: one row under the present code, the scanned tickets' expected values"
+			+ " and the counts added")
+	void codeChangedDuringTheSession() {
+		HoSession session = session(rs01, "S9", LocalDateTime.of(2027, 1, 2, 8, 0), "CLOSED");
+		pay(ticket(rs01, "T-91", LocalDateTime.of(2027, 1, 2, 9, 0), "COMPLETED", 10, "S9"), "ticket-resto", "Ticket Resto", 10);
+		pay(ticket(rs01, "T-92", LocalDateTime.of(2027, 1, 2, 10, 0), "COMPLETED", 6, "S9"), "TICKET_RESTAURANT", "Ticket Restaurant", 6);
+		SessionCopyDTO copy = new SessionCopyDTO();
+		copy.setSessionNumber("S9");
+		copy.setStatus("CLOSED");
+		copy.setOpenedAt(session.getOpenedAt());
+		copy.setOpeningCash(0.0);
+		copy.setRealCash(0.0);
+		copy.setPosUserClosureCash(18.0);
+		copy.getCounts().add(countCopy("POS_USER", "TICKET-RESTO", 1, 11.0));
+		copy.getCounts().add(countCopy("POS_USER", "TICKET_RESTAURANT", 1, 7.0));
+		copy.setScannedTickets(Arrays.asList(expected("TICKET-RESTO", 1, 11.0, 10.0), expected("TICKET_RESTAURANT", 1, 7.0, 6.0)));
+		HoSalesCopyMapper.apply(session, copy);
+
+		Map<String, Map<String, Object>> rows = summary(session);
+		assertEquals(Collections.singleton("TICKET_RESTAURANT"), rows.keySet());
+		Map<String, Object> meal = rows.get("TICKET_RESTAURANT");
+		assertEquals(true, meal.get("scanned"));
+		assertEquals(2L, meal.get("ticketCount"));
+		assertEquals(18.0, meal.get("systemAmount"));
+		assertEquals(16.0, meal.get("netAmount"));
+		assertEquals(2L, meal.get("systemCount"));
+		assertEquals(18.0, meal.get("posClosureAmount"));
+		assertEquals(0.0, meal.get("deltaPOS"));
+		assertEquals(0L, meal.get("deltaCountPOS"));
+		assertEquals(0.0, content(service.sessions(query(1L, null, null, "S9", null))).get(0).get("cashDifference"));
+	}
+
+	private static SessionScannedCopyDTO expected(String code, int tickets, double face, double net) {
+		SessionScannedCopyDTO expected = new SessionScannedCopyDTO();
+		expected.setPaymentMethodCode(code);
+		expected.setTicketCount(tickets);
+		expected.setFaceTotal(face);
+		expected.setNetTotal(net);
+		return expected;
 	}
 
 	@Test

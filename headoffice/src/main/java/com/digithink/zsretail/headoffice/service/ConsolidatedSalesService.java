@@ -15,7 +15,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -26,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
+import com.digithink.zsretail.core.convention.ConventionPaymentMethods;
 import com.digithink.zsretail.core.dto.DashboardTodayDTO;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.enumeration.CounterType;
@@ -36,6 +39,7 @@ import com.digithink.zsretail.core.model.enumeration.SessionStatus;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
 import com.digithink.zsretail.core.repository.ItemRepository;
 import com.digithink.zsretail.core.repository.PaymentMethodRepository;
+import com.digithink.zsretail.core.service.PaymentMethodOldCodes;
 import com.digithink.zsretail.core.utils.ExportLimit;
 import com.digithink.zsretail.headoffice.model.HoReturn;
 import com.digithink.zsretail.headoffice.model.HoReturnLine;
@@ -323,11 +327,33 @@ public class ConsolidatedSalesService {
 		cashier.put(amount, (Double) cashier.get(amount) + doubleOf(row[3]));
 	}
 
-	/** The codes of the head office's scanned-tickets methods (behaviour SCANNED_TICKETS). */
+	/** The codes of the head office's scanned-tickets methods (behaviour SCANNED_TICKETS); 3.14.0: the ones they had before too. */
 	private Set<String> scannedMethodCodes() {
 		return paymentMethods.findAll().stream()
-				.filter(m -> m.getBehaviour() == PaymentMethodBehaviour.SCANNED_TICKETS).map(PaymentMethod::getCode)
+				.filter(m -> m.getBehaviour() == PaymentMethodBehaviour.SCANNED_TICKETS)
+				.flatMap(m -> Stream.concat(Stream.of(m.getCode()), PaymentMethodOldCodes.of(m).stream()))
 				.collect(Collectors.toSet());
+	}
+
+	/**
+	 * 3.14.0: the codes the head office's methods without a type had before, each with the present one, by their comparison key. A
+	 * session open while the code changed has payments of the old code and a count of the new one: one method.
+	 */
+	private Map<String, String> presentCodes() {
+		Map<String, String> present = new HashMap<>();
+		paymentMethods.findAll().forEach(method -> PaymentMethodOldCodes.of(method)
+				.forEach(old -> present.put(ConventionPaymentMethods.key(old), method.getCode())));
+		return present;
+	}
+
+	/** Two expected values of one method (sent under its old code and its new one) added. */
+	private static HoSessionScanned added(HoSessionScanned a, HoSessionScanned b) {
+		HoSessionScanned sum = new HoSessionScanned();
+		sum.setPaymentMethodCode(b.getPaymentMethodCode());
+		sum.setTicketCount((a.getTicketCount() == null ? 0 : a.getTicketCount()) + (b.getTicketCount() == null ? 0 : b.getTicketCount()));
+		sum.setFaceTotal(doubleOf(a.getFaceTotal()) + doubleOf(b.getFaceTotal()));
+		sum.setNetTotal(doubleOf(a.getNetTotal()) + doubleOf(b.getNetTotal()));
+		return sum;
 	}
 
 	/**
@@ -358,11 +384,14 @@ public class ConsolidatedSalesService {
 	 * without the store's ERP data (syncStatus, erpNo). The tickets are the finished ones of the same store and session
 	 * number, as for the session totals. A count line without a method code is the cash count (the store sends no code
 	 * for it): it goes to the head office's CLIENT_ESPECES method, which is also the row whose system amount is the
-	 * session's realCash. Puts paymentSummary and hasPerMethodRespClosure.
+	 * session's realCash. 3.14.0: a code a method had before is counted under its present one. Puts paymentSummary and
+	 * hasPerMethodRespClosure.
 	 */
 	private void putPaymentSummary(Map<String, Object> detail, HoSession session, Set<Long> exchangeCreditPayments) {
 		PaymentMethod especeMethod = paymentMethods.findByType(PaymentMethodType.CLIENT_ESPECES).orElse(null);
 		String especeCode = especeMethod != null ? especeMethod.getCode() : null;
+		Map<String, String> presentCodes = presentCodes();
+		UnaryOperator<String> present = code -> presentCodes.getOrDefault(ConventionPaymentMethods.key(code), code);
 
 		// Payments of the session's tickets: code -> name / distinct ticket ids / amount sum
 		Map<String, String> codeToName = new LinkedHashMap<>();
@@ -373,10 +402,10 @@ public class ConsolidatedSalesService {
 		Map<String, Long> codeToExchangeCredits = new LinkedHashMap<>();
 		for (Object[] row : tickets.paymentsBySession(session.getStore().getId(), session.getSessionNumber(),
 				FINISHED_TICKETS)) {
-			String code = (String) row[1];
-			if (code == null) {
+			if (row[1] == null) {
 				continue; // as on the store: a payment without a method is not summarised
 			}
+			String code = present.apply((String) row[1]);
 			codeToName.put(code, (String) row[2]);
 			if (exchangeCreditPayments.contains(longOf(row[4]))) {
 				codeToExchangeCredit.merge(code, doubleOf(row[3]), Double::sum);
@@ -395,14 +424,14 @@ public class ConsolidatedSalesService {
 		// tickets, as on the store's details); a copy without them: what was declared, no difference
 		Map<String, HoSessionScanned> expectedByCode = new LinkedHashMap<>();
 		for (HoSessionScanned scanned : session.getScanned()) {
-			expectedByCode.put(scanned.getPaymentMethodCode(), scanned);
+			expectedByCode.merge(present.apply(scanned.getPaymentMethodCode()), scanned, ConsolidatedSalesService::added);
 		}
 		Set<String> scannedCodes = scannedMethodCodes();
 		scannedCodes.addAll(expectedByCode.keySet());
 		Map<String, Long> posTicketsByCode = new LinkedHashMap<>();
 		Map<String, Long> respTicketsByCode = new LinkedHashMap<>();
 		for (HoSessionCount count : session.getCounts()) {
-			String code = count.getPaymentMethodCode() != null ? count.getPaymentMethodCode() : especeCode;
+			String code = count.getPaymentMethodCode() != null ? present.apply(count.getPaymentMethodCode()) : especeCode;
 			if (code == null) {
 				continue;
 			}

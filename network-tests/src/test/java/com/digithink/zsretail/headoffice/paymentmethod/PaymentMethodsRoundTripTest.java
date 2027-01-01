@@ -304,6 +304,76 @@ class PaymentMethodsRoundTripTest {
 	}
 
 	@Test
+	@DisplayName("3.14.0: a code corrected before the validation: the store, which has the method under the old code, keeps one method")
+	void codeCorrectedBeforeTheValidation() {
+		Long meal = id("TR");
+		store.convention("C1", "TR");
+		office.rename("TR", "TICKET_RESTAURANT");
+		office.list.validate();
+		heartbeat.run();
+		assertEquals(Arrays.asList("CLIENT_ESPECES Espèces", "CLIENT_CHEQUE Chèque", "RETURN_VOUCHER Bon de retour",
+				"TICKET_RESTAURANT Ticket restaurant"), store.shown());
+		assertEquals(meal, id("TICKET_RESTAURANT"));
+		assertEquals("TICKET_RESTAURANT", store.accepted("C1"));
+	}
+
+	@Test
+	@DisplayName("3.14.0: the code changed twice after the validation while the store was offline, its session open: one method, the past"
+			+ " payment linked, the closing with one line")
+	void codeChangedTwiceOffline() throws Exception {
+		office.ticket("TR", "Sodexo", "031");
+		office.list.validate();
+		heartbeat.run();
+		Long meal = id("TR");
+		Long session = store.open("S1");
+		store.sell(meal, BARCODE);
+		down = true;
+		assertEquals(200, office.rename("TR", "TICKETS").getStatusCodeValue());
+		heartbeat.run();
+		assertEquals(200, office.rename("TICKETS", "RESTO").getStatusCodeValue());
+		assertEquals(meal, id("TR"));
+		down = false;
+		heartbeat.run();
+		assertEquals(4, store.shown().size(), store.shown().toString());
+		assertEquals(meal, id("RESTO"));
+		assertEquals(Collections.singletonList(meal + ": 10.0"), store.payments());
+		SessionReportTicketDTO z = store.close(session, Collections.singletonMap(meal, 10.0));
+		assertEquals(Collections.singletonList("RESTO 10.0 10.0"), z.getControl().stream().filter(line -> !"CLIENT_ESPECES".equals(line.getCode()))
+				.map(line -> line.getCode() + " " + line.getExpected() + " " + line.getCounted()).collect(Collectors.toList()));
+
+		assertEquals(200, office.rename("RESTO", "TR").getStatusCodeValue(), "a code taken back");
+		heartbeat.run();
+		assertEquals(meal, id("TR"));
+		assertEquals(4, store.shown().size());
+		int asked = pulls;
+		heartbeat.run();
+		assertEquals(asked, pulls);
+	}
+
+	@Test
+	@DisplayName("3.14.0: a store that never received the list before the change; and a 3.13 store, which ignores the old codes: a second"
+			+ " method, the first one switched off")
+	void neverReceivedOrOlder() throws Exception {
+		Long meal = id("TR");
+		office.list.validate();
+		office.rename("TR", "RESTO");
+		// What a 3.13 store reads of this list: the field it does not have is ignored, its rows are found by the code only
+		ObjectMapper json = new ObjectMapper();
+		PaymentMethodListDTO older = json.treeToValue(office.feed.pull(office.store("S1"), "payment_methods", "", 100).getRecords().get(0),
+				PaymentMethodListDTO.class);
+		assertEquals(Collections.singletonList("TR"), StorePaymentBed.in(older, "RESTO").getOldCodes());
+		older.getMethods().forEach(method -> method.setOldCodes(null));
+		try (StorePaymentBed before = new StorePaymentBed("payments_store_3_13").usual()) {
+			assertTrue(before.write(older));
+			assertEquals(Arrays.asList("TR Ticket restaurant off", "RESTO Ticket restaurant"), before.shown().subList(3, 5));
+		}
+
+		heartbeat.run();
+		assertEquals(4, store.shown().size());
+		assertEquals(meal, id("RESTO"));
+	}
+
+	@Test
 	@DisplayName("The setting removed, the store changes its methods, the setting set again: the first heartbeat puts the head"
 			+ " office's list back, though it did not change")
 	void settingRemovedThenSetAgain() {

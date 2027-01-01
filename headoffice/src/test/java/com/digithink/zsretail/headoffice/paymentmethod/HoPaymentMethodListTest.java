@@ -240,6 +240,43 @@ class HoPaymentMethodListTest {
 	}
 
 	@Test
+	@DisplayName("3.14.0: an old code is in the list with its method, absent without one; a ticket received with it is not missing")
+	void oldCodesInTheList() {
+		bed.list.validate();
+		assertFalse(pull().getRecords().get(0).toString().contains("oldCodes"), "the same record, so the same version, as before 3.14.0");
+		String version = bed.lists.version();
+		bed.received("TR", "Ticket restaurant", "2026-12-01");
+		bed.rename("TR", "TICKETS");
+		bed.rename("TICKETS", "RESTO");
+		assertNotEquals(version, bed.lists.version());
+		JsonNode methods = pull().getRecords().get(0).get("methods");
+		for (JsonNode method : methods) {
+			assertEquals(method.get("code").asText().equals("RESTO") ? "[\"TR\",\"TICKETS\"]" : "null",
+					String.valueOf(method.get("oldCodes")), method.get("code").asText());
+		}
+		assertTrue(missing().isEmpty());
+	}
+
+	@Test
+	@DisplayName("3.14.0: before the validation, the methods the list has switched off and the stores use, with their payments, the old"
+			+ " codes' included; after it none")
+	void switchedOffButUsed() {
+		bed.method("KDO", "Chèque cadeau", null, null);
+		bed.received("TR", "Ticket restaurant", "2026-12-01");
+		bed.received("TR", "Ticket restaurant", "2026-12-03");
+		bed.rename("TR", "RESTO");
+		bed.received("RESTO", "Ticket restaurant", "2026-12-02");
+		bed.received("CLIENT_CHEQUE", "Chèque", "2026-12-02");
+		assertEquals(Collections.emptyList(), state().get("switchedOff"));
+		bed.jdbc.update("update payment_method set active = false where code in ('RESTO', 'KDO')");
+		assertEquals(Collections.singletonList(new Missing("RESTO", "Ticket restaurant", 3, LocalDateTime.parse("2026-12-03T10:00"))),
+				state().get("switchedOff"), "the gift cheque was never used");
+		assertTrue(missing().isEmpty());
+		bed.list.validate();
+		assertEquals(Collections.emptyList(), state().get("switchedOff"));
+	}
+
+	@Test
 	@DisplayName("Only the methods of the list: a fixed method not sent to the ERP keeps it, an empty column has the application's value")
 	void emptyColumns() {
 		bed.jdbc.update("update payment_method set send_to_erp = null, gives_loyalty_points = null, behaviour = null");

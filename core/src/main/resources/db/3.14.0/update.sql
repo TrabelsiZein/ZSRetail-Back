@@ -1,6 +1,6 @@
 -- ============================================================
 -- Version 3.14.0 (in progress) — an index on the tickets waiting for the ERP, the tables of the ERP jobs of the stores (a
--- headoffice), the release notes section and the version
+-- headoffice), the old codes of the payment methods, the release notes section and the version
 -- ============================================================
 -- Deployment order (a database at 3.13.1; CHANGELOG.md, 3.14.0, "Before deployment"):
 --   1) Bring the database to 3.13.1 first (db/3.13.1/update.sql). This script stops, without changing anything, while
@@ -77,6 +77,17 @@ ELSE
 GO
 -- <<< section ho-store-jobs
 
+-- >>> section payment-method-old-codes
+-- The codes a payment method without a fixed type had before at a headoffice (a JSON list, the oldest first), sent with the list: a
+-- store finds its own row by them and gives it the new code (docs/modules/payment-methods-head-office.md). Empty everywhere at the
+-- beginning, and always on a store: the two applications have the same table. Hibernate's form (HoPaymentMethodTablesTest).
+IF OBJECT_ID(N'payment_method', N'U') IS NOT NULL AND COL_LENGTH(N'payment_method', N'old_codes') IS NULL
+	ALTER TABLE payment_method ADD old_codes nvarchar(max);
+GO
+PRINT N'3.14.0 payment-method-old-codes: the column payment_method.old_codes is there.';
+GO
+-- <<< section payment-method-old-codes
+
 -- >>> section release-notes
 -- What the application shows of 3.14.0 (French), written again at each run. Each step adds its lines here (an INSERT INTO
 -- APP_RELEASE_NOTES (version, type, description) VALUES ('3.14.0', 'NEW' | 'IMPROVE' | 'FIX', N'...') after the DELETE); the whole note is read again when the version is closed.
@@ -89,7 +100,10 @@ INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 ('3.14.0', 'IMPROVE', N'Headoffice, page Magasins : des filtres par statut, par version et « À vérifier », qui montre les magasins qui n''ont pas reçu ou ont refusé quelque chose. La colonne « Point de stock » n''est plus affichée quand aucun magasin n''en a besoin.'),
 ('3.14.0', 'IMPROVE', N'Headoffice, utilisateurs et vendeurs des magasins : la recherche et l''état sont maintenant dans « Filtres », avec les autres filtres.'),
 ('3.14.0', 'FIX', N'Une tâche ERP ne s''exécute plus deux fois en même temps : si elle est déjà en cours, la page le dit.'),
-('3.14.0', 'IMPROVE', N'La page des tâches ERP ne montre plus les tâches que la connexion à l''ERP du magasin ne fait pas.');
+('3.14.0', 'IMPROVE', N'La page des tâches ERP ne montre plus les tâches que la connexion à l''ERP du magasin ne fait pas.'),
+('3.14.0', 'NEW', N'Modes de paiement gérés par le headoffice : le code d''un mode ajouté (Ticket Restaurant, Chèque Cadeau, ou un mode créé à la main) peut maintenant être corrigé, même après la validation de la liste. Chaque magasin retrouve son mode et lui donne le nouveau code : ses paiements, ses tickets acceptés et ses conventions suivent. L''ancien code reste réservé à ce mode. Avant la confirmation, la page nomme les magasins qui n''ont pas encore la version 3.14.0 : mettez-les à jour d''abord.'),
+('3.14.0', 'IMPROVE', N'Avant la validation de la liste des modes de paiement, le headoffice montre aussi les modes désactivés dans la liste mais utilisés dans les magasins, avec le nombre de paiements reçus.'),
+('3.14.0', 'IMPROVE', N'Un nouveau headoffice reçoit, comme un nouveau magasin, les modes Ticket Restaurant et Chèque Cadeau avec leurs émetteurs habituels, désactivés.');
 GO
 -- <<< section release-notes
 

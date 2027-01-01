@@ -18,7 +18,9 @@ import com.digithink.zsretail.core.model.BarcodeLayout;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodBehaviour;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
+import com.digithink.zsretail.core.service.PaymentMethodOldCodes;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -59,6 +61,12 @@ public class PaymentMethodListDTO {
 	@JsonIgnoreProperties(ignoreUnknown = true)
 	public static class Method {
 		private String code;
+		/**
+		 * 3.14.0: the codes a method without a type had before, the oldest first: a store finds its row by them. Absent when there
+		 * is none, so the version of a list without old codes is the one of before. A store before 3.14.0 ignores them.
+		 */
+		@JsonInclude(JsonInclude.Include.NON_NULL)
+		private List<String> oldCodes;
 		private String name;
 		private String description;
 		/** PaymentMethodType; null: a method added by the head office. */
@@ -99,10 +107,13 @@ public class PaymentMethodListDTO {
 			Map<String, String> settings) {
 		PaymentMethodListDTO list = new PaymentMethodListDTO();
 		for (PaymentMethod method : methods) {
-			list.methods.add(copy(method, tickets.stream().filter(line -> method.getId().equals(line.getPaymentMethodId()))
+			Method copy = copy(method, tickets.stream().filter(line -> method.getId().equals(line.getPaymentMethodId()))
 					.map(PaymentMethodListDTO::copy).sorted(Comparator.comparing(Ticket::getTicketCode)
 							.thenComparing(ticket -> String.valueOf(ticket.getLayout().getBarcodeLength())))
-					.collect(Collectors.toList())));
+					.collect(Collectors.toList()));
+			List<String> oldCodes = PaymentMethodOldCodes.of(method);
+			copy.oldCodes = method.getType() != null || oldCodes.isEmpty() ? null : oldCodes;
+			list.methods.add(copy);
 		}
 		list.methods.sort(Comparator.comparing(Method::getCode));
 		settings.forEach((key, value) -> list.settings.put(key, value == null ? "" : value.trim()));
@@ -110,6 +121,7 @@ public class PaymentMethodListDTO {
 		return list;
 	}
 
+	/** The method as it is, without its old codes ({@link #of} adds them): what a store compares and writes. */
 	public static Method copy(PaymentMethod from, List<Ticket> tickets) {
 		Method to = new Method();
 		to.code = from.getCode();

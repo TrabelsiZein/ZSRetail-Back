@@ -955,13 +955,12 @@ public class ZZDataInitializer {
 		paymentMethodRepository.save(retenueSource);
 
 		// 3.2.0, step 3: a new store gets two scanned-tickets methods, inactive, with the common issuers (inactive too,
-		// CommonTicketIssuers); a head office never sells. An existing database gets nothing: its admin adds the issuers.
-		if (!applicationModeService.isHeadOffice()) {
-			seedScannedTickets("TICKET_RESTAURANT", "Ticket Restaurant", "Paiement par tickets restaurant scannés", 3,
-					CommonTicketIssuers.Kind.MEAL);
-			seedScannedTickets("CHEQUE_CADEAU", "Chèque Cadeau", "Paiement par chèques cadeaux scannés", 4,
-					CommonTicketIssuers.Kind.GIFT);
-		}
+		// CommonTicketIssuers). 3.14.0: a new head office too, with the same codes: its list then finds the stores' own
+		// methods. An existing database gets nothing: its admin adds the issuers.
+		seedScannedTickets("TICKET_RESTAURANT", "Ticket Restaurant", "Paiement par tickets restaurant scannés", 3,
+				CommonTicketIssuers.Kind.MEAL);
+		seedScannedTickets("CHEQUE_CADEAU", "Chèque Cadeau", "Paiement par chèques cadeaux scannés", 4,
+				CommonTicketIssuers.Kind.GIFT);
 	}
 
 	private void seedScannedTickets(String code, String name, String description, int order,

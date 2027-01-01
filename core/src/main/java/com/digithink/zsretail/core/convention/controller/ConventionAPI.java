@@ -53,6 +53,7 @@ import com.digithink.zsretail.core.convention.service.ConventionService.Form;
 import com.digithink.zsretail.core.convention.service.ConventionPaymentMethodSource;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.repository.PaymentMethodRepository;
+import com.digithink.zsretail.core.service.PaymentMethodOldCodes;
 import com.digithink.zsretail.core.security.CurrentUserProvider;
 import com.digithink.zsretail.core.utils.ExportLabels;
 import com.digithink.zsretail.core.utils.ExportLabels.Lang;
@@ -178,16 +179,20 @@ public class ConventionAPI {
 	 * The convention form's payment methods (read right): [{code, name, source}], the installation's active methods first
 	 * (source METHOD, in the till's order), then, at a head office, the codes of the stores' ticket copies it does not
 	 * have as a row (source STORES, their latest name, by code). A code saved on a convention and in neither list is not
-	 * here: the form shows it as typed.
+	 * here: the form shows it as typed. 3.14.0: a code a method of the head office had before is this method, so it is not a
+	 * choice; while an active store manages its own payment methods it is one, as OLD_CODE with the method's name: that
+	 * store still has the old code, and a convention accepts the method there by this code only.
 	 */
 	@GetMapping("/payment-method-choices")
 	public ResponseEntity<?> paymentMethodChoices() {
 		return answer(READ, () -> paymentMethodChoices(
 				paymentMethodRepository == null ? Collections.<PaymentMethod>emptyList() : paymentMethodRepository.findAll(),
-				storesPaymentMethods == null ? Collections.emptyMap() : storesPaymentMethods.codesUsedInStores()));
+				storesPaymentMethods == null ? Collections.emptyMap() : storesPaymentMethods.codesUsedInStores(),
+				storesPaymentMethods != null && storesPaymentMethods.storesWithOwnMethods()));
 	}
 
-	public static List<Map<String, Object>> paymentMethodChoices(List<PaymentMethod> own, Map<String, String> fromStores) {
+	public static List<Map<String, Object>> paymentMethodChoices(List<PaymentMethod> own, Map<String, String> fromStores,
+			boolean oldCodesShown) {
 		List<Map<String, Object>> choices = new ArrayList<>();
 		Set<String> seen = new HashSet<>();
 		List<PaymentMethod> active = new ArrayList<>();
@@ -201,6 +206,13 @@ public class ConventionAPI {
 		for (PaymentMethod method : active) {
 			if (seen.add(ConventionPaymentMethods.key(method.getCode()))) {
 				choices.add(choice(method.getCode().trim(), method.getName(), "METHOD"));
+			}
+		}
+		for (PaymentMethod method : own) {
+			for (String code : method == null ? Collections.<String>emptyList() : PaymentMethodOldCodes.of(method)) {
+				if (seen.add(ConventionPaymentMethods.key(code)) && oldCodesShown) {
+					choices.add(choice(code.trim(), method.getName(), "OLD_CODE"));
+				}
 			}
 		}
 		List<String> storeCodes = new ArrayList<>(fromStores.keySet());

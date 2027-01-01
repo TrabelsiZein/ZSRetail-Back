@@ -71,7 +71,7 @@
   step 5 a scanned-tickets method pays nothing: the sale, the split bill and the payment change refuse it
   (`SalesHeaderService.refuseScannedTickets`) and the till's screens do not offer it. A new store database gets two
   inactive scanned-tickets methods, Ticket Restaurant (the six repas issuers) and Chèque Cadeau (the six cadeau
-  issuers), lines inactive; a head office does not; an existing database gets nothing (its admin adds the issuers). The
+  issuers), lines inactive; a new head office too since 3.14.0; an existing database gets nothing (its admin adds the issuers). The
   table is created by `db/3.2.0/update.sql` (the foreign key `fk_accepted_ticket_payment_method` named as in the
   entity) and by Hibernate at a start otherwise. Tests: `TicketBarcodeParserTest` (the real tickets 031 Servimax Repas
   and 042 Sodexo Cadeau), `AcceptedTicketServiceTest`, `CommonTicketIssuersTest`, `PaymentMethodServiceTest`,

@@ -23,8 +23,8 @@ public interface PaymentMethodHeadOffice {
 	String CODE_CHANGE_UNCONFIRMED = "CODE_CHANGE_UNCONFIRMED";
 
 	/**
-	 * The list was validated once: the stores know a method without a fixed type by its code, so its code and its behaviour
-	 * never change any more. Before, no store received anything.
+	 * The list was validated once: the stores may have the methods without a fixed type, so their behaviour never changes any
+	 * more and they are never deleted. Before, no store received anything. 3.14.0: their code may change (the list says the old ones).
 	 */
 	boolean addedMethodsLocked();
 

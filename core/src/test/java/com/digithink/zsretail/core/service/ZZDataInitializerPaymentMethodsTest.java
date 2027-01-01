@@ -27,7 +27,7 @@ import com.digithink.zsretail.core.repository.PaymentMethodRepository;
 /**
  * 3.1.0, payment method "Retenue à la source": on a new database the seed adds it inactive, with the neutral code
  * RETENUE_SOURCE, after Virement Bancaire. 3.2.0: the eight fixed methods, every row behaviour AMOUNT, the N° titre
- * length 7 on Client Chèque and Client Traite (the default of the settings of before); step 3, on a store only: two
+ * length 7 on Client Chèque and Client Traite (the default of the settings of before); step 3 (3.14.0: on a head office too): two
  * inactive scanned-tickets methods without type, Ticket Restaurant (the six repas issuers) and Chèque Cadeau (the six
  * cadeau issuers), their lines inactive. Calls the private initPaymentMethods() with in-memory repositories (no Spring
  * context). init() runs it only when the table is empty, so a converted row is never seeded again; that guard is
@@ -94,6 +94,10 @@ class ZZDataInitializerPaymentMethodsTest {
 	@DisplayName("A store: the eight fixed methods, then Ticket Restaurant and Chèque Cadeau, scanned tickets, inactive")
 	void store() throws Exception {
 		seed(false);
+		assertSeeded();
+	}
+
+	private void assertSeeded() {
 		List<String> expected = new ArrayList<>(FIXED);
 		expected.add("TICKET_RESTAURANT | Ticket Restaurant | null | false | 3 | false,false,false,false,false"
 				+ " | SCANNED_TICKETS | null");
@@ -140,11 +144,12 @@ class ZZDataInitializerPaymentMethodsTest {
 	}
 
 	@Test
-	@DisplayName("A head office: the eight fixed methods only, no scanned tickets (it never sells)")
+	@DisplayName("3.14.0: a new head office has the same ten methods as a new store, with the same issuers, switched off")
 	void headOffice() throws Exception {
 		seed(true);
-		assertEquals(FIXED, methods.stream().map(ZZDataInitializerPaymentMethodsTest::row).collect(Collectors.toList()));
-		assertTrue(lines.isEmpty());
+		assertSeeded();
+		assertEquals(12, lines.size());
+		assertTrue(lines.stream().noneMatch(line -> Boolean.TRUE.equals(line.getActive())));
 	}
 
 	@Test

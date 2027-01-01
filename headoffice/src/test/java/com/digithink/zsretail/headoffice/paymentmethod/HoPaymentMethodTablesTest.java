@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.orm.jpa.hibernate.SpringImplicitNamingStrategy;
 import org.springframework.boot.orm.jpa.hibernate.SpringPhysicalNamingStrategy;
 
+import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.digithink.zsretail.headoffice.paymentmethod.model.HoPaymentMethodChange;
 import com.digithink.zsretail.headoffice.paymentmethod.model.HoPaymentMethodList;
@@ -84,6 +85,20 @@ class HoPaymentMethodTablesTest {
 		assertTrue(notes.contains("Comparez donc les codes espèces, carte et chèque de chaque magasin avec la liste du headoffice avant de"
 				+ " le brancher."), notes);
 		assertTrue(notes.contains("Ce sont ces codes qu''il envoie à l''ERP à chaque clôture."), notes);
+	}
+
+	@Test
+	@DisplayName("3.14.0: the old codes' column is in Hibernate's form, guarded; a store has the table too")
+	void oldCodesColumn() throws Exception {
+		String table = hibernateDdl(PaymentMethod.class).stream().filter(s -> s.startsWith("create table payment_method ")).findFirst()
+				.get();
+		assertTrue(table.contains(", old_codes nvarchar(max),"), table);
+		String whole;
+		try (InputStream in = HoPaymentMethodTablesTest.class.getResourceAsStream("/db/3.14.0/update.sql")) {
+			whole = normalised(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+		}
+		assertTrue(whole.contains("if object_id(n'payment_method', n'u') is not null and col_length(n'payment_method', n'old_codes') is"
+				+ " null alter table payment_method add old_codes nvarchar(max); go"), whole);
 	}
 
 	private static String section() throws Exception {

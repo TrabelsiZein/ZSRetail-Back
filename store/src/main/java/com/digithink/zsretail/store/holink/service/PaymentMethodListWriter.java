@@ -31,6 +31,7 @@ import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
 import com.digithink.zsretail.core.repository.AcceptedTicketRepository;
 import com.digithink.zsretail.core.repository.PaymentMethodRepository;
 import com.digithink.zsretail.core.service.GeneralSetupService;
+import com.digithink.zsretail.core.service.PaymentMethodOldCodes;
 import com.digithink.zsretail.core.service.PaymentMethodService;
 import com.digithink.zsretail.core.service.PaymentMethodUses;
 import com.digithink.zsretail.core.service.PromotionService;
@@ -39,8 +40,8 @@ import com.digithink.zsretail.core.service.PromotionService;
  * 3.12.0 (ZEN): the head office's list of payment methods written on a store that already sells
  * (docs/modules/payment-methods-head-office.md, "What the store does"). In the caller's transaction, all or nothing:
  * <ul>
- * <li>a fixed method is found by its type (its code may differ), another one by its code; the row stays the same, so the past
- * payments keep their method;</li>
+ * <li>a fixed method is found by its type (its code may differ), another one by its code, else (3.14.0) by a code it had before at
+ * the head office; the row stays the same, so the past payments keep their method;</li>
  * <li>nothing is ever deleted: a method the list does not have is switched off and its accepted tickets stay exactly as they are;
  * a method of the list takes the head office's tickets, a ticket the list does not have there is switched off;</li>
  * <li>a method used here with another behaviour refuses the list (BEHAVIOUR_USED), unless the head office switched it off: the
@@ -122,7 +123,7 @@ public class PaymentMethodListWriter {
 		List<PaymentMethod> off = stored.stream().filter(row -> !matched.contains(row.getId()))
 				.filter(row -> !Boolean.FALSE.equals(row.getActive())).collect(Collectors.toList());
 		List<Match> changed = matches.stream()
-				.filter(m -> m.row == null || !withoutTickets(m.method).equals(PaymentMethodListDTO.copy(m.row, new ArrayList<>())))
+				.filter(m -> m.row == null || !itsOwnValues(m.method).equals(PaymentMethodListDTO.copy(m.row, new ArrayList<>())))
 				.collect(Collectors.toList());
 
 		List<AcceptedTicket> lines = tickets.findAll();
@@ -262,6 +263,8 @@ public class PaymentMethodListWriter {
 							: row.getType() == null && sameCode(row, method))
 					.findFirst().orElse(null)));
 		}
+		matches.stream().filter(match -> match.row == null && match.method.getType() == null)
+				.forEach(match -> match.row = byOldCode(match.method, matches, stored));
 		for (Match match : matches) {
 			for (PaymentMethod row : stored) {
 				// A row that gets another code from the list frees this one
@@ -287,6 +290,23 @@ public class PaymentMethodListWriter {
 			}
 		}
 		return matches;
+	}
+
+	/**
+	 * 3.14.0: the store's row that still has a code this method had before, null: none. Only a row without a type that no method
+	 * of the list has. The last old code first: a store before 3.14.0 that made a second method for it sells with that one.
+	 */
+	private static PaymentMethod byOldCode(Method method, List<Match> matches, List<PaymentMethod> stored) {
+		List<String> oldCodes = method.getOldCodes() == null ? new ArrayList<>() : method.getOldCodes();
+		for (int i = oldCodes.size() - 1; i >= 0; i--) {
+			String old = oldCodes.get(i);
+			PaymentMethod found = stored.stream().filter(row -> row.getType() == null && PaymentMethodOldCodes.same(row.getCode(), old))
+					.filter(row -> matches.stream().noneMatch(other -> other.row == row)).findFirst().orElse(null);
+			if (found != null) {
+				return found;
+			}
+		}
+		return null;
 	}
 
 	/** The method of the list with the store's behaviour, and the accepted tickets only where that is scanned tickets. */
@@ -320,10 +340,12 @@ public class PaymentMethodListWriter {
 		}
 	}
 
-	private static Method withoutTickets(Method method) {
+	/** Without its tickets, compared apart, and its old codes, which the store does not keep: they are no difference. */
+	private static Method itsOwnValues(Method method) {
 		Method alone = new Method();
 		BeanUtils.copyProperties(method, alone);
 		alone.setTickets(new ArrayList<>());
+		alone.setOldCodes(null);
 		return alone;
 	}
 

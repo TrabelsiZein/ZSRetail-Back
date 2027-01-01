@@ -25,8 +25,16 @@ The ERP jobs of the stores managed from the headoffice, and the Excel files of t
   `EXPORT_TOO_MANY_ROWS` with the number found. The right is the page's, checked by the address itself and by its line in `api-rights.txt`.
 - **"Tickets avec lignes" in a store** (`GET /sales-header/history/lines/export`): one row per item line, the same limit. The unit cost is in the answer only with
   `read:admin-margins`. The file of before does not change.
+- **The code of a payment method added at the headoffice can be corrected, even after the list was validated** (`docs/modules/payment-methods-head-office.md`, "The old
+  codes"): `TICKET_RESTAURANT`, `CHEQUE_CADEAU` and every method added by hand. The headoffice keeps the old codes and sends them with the list; each store
+  finds its own method by them and gives it the new code: its payments, its accepted tickets and its conventions follow, whatever it missed while offline.
+  Once the list is validated an old code is never given to another method (400 `OLD_CODE`, with the name of the method that had it). `CODE_LOCKED` is gone;
+  the behaviour stays locked. The confirmation names the stores older than 3.14.0 and, when a convention follows, those that keep their own methods.
+  At the headoffice an old code is still this method: the missing codes, the uses, the details of a session (one line), the convention form.
 
 ### Enhancements
+- **Before the validation the headoffice is also told the methods switched off in its list and used in the stores** (`switchedOff` of `.../payment-methods/state`), with their payments.
+- **A new headoffice has `TICKET_RESTAURANT` and `CHEQUE_CADEAU`** like a new store: switched off, with the usual issuers. An existing database gets nothing.
 - **A change of an ERP job is in the events**: turned on or off, or its schedule changed, before and after (`ERP_JOB_CHANGED`, "Tâche ERP modifiée",
   Notable), one event for each value that really changes. Never the runs. Needs `eventlog.enabled`, as every event.
 - **A store tells its ERP jobs to its headoffice and applies the changes sent from there** (`docs/modules/store-jobs.md`; nothing is told
@@ -55,6 +63,7 @@ The ERP jobs of the stores managed from the headoffice, and the Excel files of t
 - `db/3.14.0/update.sql`: the version check (3.13.1 / 3.14.0), the `release-notes` section and `APP_VERSION` 3.14.0.
   Section `erp-waiting`: the filtered index `ix_sales_header_erp_waiting` (the tickets waiting for the ERP).
   Section `ho-store-jobs`, a headoffice only: the tables `ho_store_job_order`, `ho_store_job_report` and `ho_store_job_change`.
+  Section `payment-method-old-codes`: the column `payment_method.old_codes`, on a store and on a headoffice (the same table), empty.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
 
 ### Config

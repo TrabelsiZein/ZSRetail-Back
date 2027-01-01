@@ -2108,7 +2108,10 @@ down compares a convention outside a transaction). `core.convention.ConventionPa
   head office, then the codes found in the stores' tickets that no own row has (`STORES`, the latest name seen;
   `HoConventionPaymentMethodSource`): a walk of the distinct codes of `ho_ticket_payment`, one seek each on the new
   index `ix_ho_ticket_payment_method` (`payment_method_code`), at most 500, never a GROUP BY over the payments (3.4M
-  rows at ZEN). The parameter is cast to `varchar(255)`, the column's type, so the index is sought, not scanned. The
+  rows at ZEN). 3.14.0: a code a method of the head office had before (`payment-methods-head-office.md`, "The old codes") is that
+  method, never a `STORES` row. It is left out, unless an active store manages its own payment methods: such a store still has the
+  old code, so the row is there as `OLD_CODE`, `name` the method's, shown "ancien code de ...". A convention may hold both codes.
+  The parameter is cast to `varchar(255)`, the column's type, so the index is sought, not scanned. The
   index: in the 3.6.0 script (guarded by its table, its column and its name) and in `HoTicketPayment`'s `@Index`.
 - **A typed code** (head office only, Zein's decision: a new customer has no ticket yet): the form adds any code typed
   as it is, with the hint that it must match the method's code in the stores exactly.

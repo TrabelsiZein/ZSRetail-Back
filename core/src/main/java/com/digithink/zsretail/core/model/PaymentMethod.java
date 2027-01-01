@@ -7,6 +7,7 @@ import javax.persistence.Enumerated;
 
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodBehaviour;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -84,6 +85,14 @@ public class PaymentMethod extends _BaseEntity {
 	 */
 	@Column(name = "show_system_amount_at_count")
 	private Boolean showSystemAmountAtCount;
+
+	/**
+	 * 3.14.0, a head office: the codes a method without a type had before (PaymentMethodOldCodes, a JSON list); null: none, and
+	 * always on a store. Not in the API: neither read nor written there.
+	 */
+	@JsonIgnore
+	@Column(name = "old_codes", columnDefinition = "nvarchar(max)")
+	private String oldCodes;
 
 	/** The till shows the system amount of this method at the count (never cash). */
 	public boolean showsSystemAmountAtCount() {

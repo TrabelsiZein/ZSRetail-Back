@@ -61,10 +61,11 @@ and everything that follows from it, one change at a time.
 | Rule | Refusal |
 |---|---|
 | The cash and the return voucher are always active: a store cannot sell without them | 400 `ALWAYS_ACTIVE` |
-| **Once the list was validated**, a method without a fixed type is known by its code in the stores: its code and behaviour never change. Switch it off, and create another. Before the first validation no store received anything: both can be corrected (a behaviour, as on a store: no payment, no accepted ticket) | 400 `CODE_LOCKED`, `BEHAVIOUR_LOCKED` |
+| **Once the list was validated**, a method without a fixed type keeps its behaviour. Switch it off, and create another. Before the first validation no store received anything: it can be corrected (as on a store: no payment, no accepted ticket). Its **code** may always change (3.14.0, "The old codes" below) | 400 `BEHAVIOUR_LOCKED` |
 | **Once the list was validated**, a method without a fixed type is never deleted, used or not: it is switched off. Deleted and created again with the same code and another behaviour, a store that sold with it would refuse the list (`BEHAVIOUR_USED`) and every later one | 409 `DELETE_LOCKED` |
 | Before the validation, a method whose code is in a ticket received is never deleted: switch it off | 409 `IN_USE` |
-| A code that may change (the 8 fixed methods; the others before the first validation) changes once confirmed: `PUT /payment-method/{id}?confirmCodeChange=true` | 409 `CODE_CHANGE_UNCONFIRMED`, `details: {oldCode, newCode, conventions}` |
+| A code changes once confirmed, of every method, before the validation and after it: `PUT /payment-method/{id}?confirmCodeChange=true` | 409 `CODE_CHANGE_UNCONFIRMED`, `details: {oldCode, newCode, conventions}`, and when there are some `olderStores`, `ownStores` |
+| 3.14.0, **once the list was validated**: a code another method had before is never given to a method, new or existing. The method itself takes it back | 400 `OLD_CODE`, `details: {code, name}`: the name of the method that had it |
 
 | The rows of the four settings are never created, written over nor deleted: no address creates or deletes a setting (3.12.0, `sign-in.md`). Their value changes on the method's card or by `PUT /general-setup/{id}`, which make a version and a line of history | 404 / 405 |
 
@@ -75,6 +76,35 @@ it in `HoPaymentMethods.write`; a save of one of the four settings by General se
 After a code change the conventions that name the old code name the new one, in the same transaction (`ConventionMethodCodes`), and
 their stores receive them. The answer is the method with `conventionsChanged`, their number.
 
+### The old codes (3.14.0)
+
+A store knows a method without a fixed type by its code only. So the head office keeps every code such a method had
+(`payment_method.old_codes`, a JSON list, the oldest first; `PaymentMethodOldCodes`) and sends them with the list: each store finds its own
+row and gives it the new code. The 8 fixed methods have none: a store finds them by their type.
+
+- **The old code is always kept**, before the validation too: each store has its own `TICKET_RESTAURANT` from its first start, whatever the
+  head office did before it validated.
+- **It is reserved from the validation on** (`OLD_CODE`). Before, another method may take it, and the first one loses it.
+- A method that takes its own old code back: that code is no old code any more, the one it leaves becomes one.
+- Another writing of the same code (`tr` for `TR`) is the same code: nothing is kept.
+- **At the head office an old code is still this method**: no "missing code" for it; a method whose old code is in a ticket received is used
+  (`IN_USE`, `BEHAVIOUR_LOCKED`); the details of a session add what was paid and counted under the old code and under the new one,
+  the scanned tickets included, on one line with the present code; the convention form does not offer it as a method of the stores (it shows
+  it, marked, while an active store manages its own payment methods: `conventions.md`).
+
+**The confirmation warns, it does not refuse** (`PaymentMethodStores`, from what the last heartbeats told; a store that never called is not named):
+
+- `olderStores`: the active stores that follow the head office and are older than 3.14.0 (a method without a fixed type only). They do not know old
+  codes: they create a second method and switch the first one off. Update them first. Updated later, such a store keeps its second method;
+- `ownStores`, only when a convention follows the new code: the active stores that manage their own payment methods and receive the head office's
+  conventions. They keep the old code: add it to the conventions concerned. A convention may hold both codes.
+
+**Known limit.** A backup of the head office from before a code change, put back: the head office has the old code again and no memory of the
+new one. The stores that received the new code do not find it: they create a second method and switch the first one off. After such a
+restore, keep the head office off the stores' network, change the code again to the same new code, and only then let the stores reach it.
+
+Another one: the Excel file of the tickets (`list-exports.md`) has a column for each code found in the tickets, so an old code and the new one are two columns.
+
 Rights: `read:admin-headoffice-payment-methods` (the page, the accepted tickets), `write:admin-payment-methods` (every change); given to
 the head office's ADMIN at a start with `paymentmethod.enabled=true` only.
 
@@ -82,9 +112,11 @@ the head office's ADMIN at a start with `paymentmethod.enabled=true` only.
 
 `HoPaymentMethodLists`: the domain `PAYMENT_METHODS` of the copies down (`docs/modules/head-office.md`), with **one record**, the whole
 list (`PaymentMethodListDTO`): every method, its accepted tickets, the four settings of the cards. So "not in the list" is one simple
-rule: switched off.
+rule: switched off. 3.14.0: a method without a fixed type has its `oldCodes`, the oldest first; the field is **absent when there is none**, so
+the version of a list without old codes is the one of before, and a store older than 3.14.0 ignores it.
 
-- **Nothing leaves before the validation.** A head office has the default methods from its first start. A user with
+- **Nothing leaves before the validation.** A head office has the default methods from its first start (3.14.0: a new one also has
+  `TICKET_RESTAURANT` and `CHEQUE_CADEAU`, switched off, with the usual issuers, exactly as a new store; an existing database gets nothing). A user with
   `write:admin-payment-methods` validates the list once: `POST /admin/headoffice/payment-methods/validate` (409 `REQUIRED_METHOD`
   without an active cash and return voucher). The row of `ho_payment_method_list` is that validation.
 - **The version is computed from the content** (16 characters). Every change of a method, of an accepted ticket or of one of the four
@@ -101,10 +133,14 @@ rule: switched off.
  "missingCodes": [{"code": "ENCAISS-ESPECE", "name": "Espèces", "payments": 844, "lastDate": "..."}]}
 ```
 
-`validated` also says whether the code and the behaviour of a method without a fixed type are locked: `false`, they can be corrected.
+`validated` also says whether the behaviour of a method without a fixed type is locked: `false`, it can be corrected.
 
 `missingCodes`: the codes of the tickets received that the list does not have, so a store would switch that method off. Quick on a large
-database (`HoReceivedPaymentCodes`): the codes by index seeks, a count on the index for the missing ones only.
+database (`HoReceivedPaymentCodes`): the codes by index seeks, a count on the index for the missing ones only. An old code of a method is in the list (3.14.0).
+
+`switchedOff` (3.14.0), **before the validation only**, the same rows: the methods the list has switched off and the tickets received use, with
+their payments (the old codes' included). Their stores will switch them off too: a new head office has `TICKET_RESTAURANT` switched off,
+so its code is no longer "missing".
 
 ## What the store does
 
@@ -122,6 +158,8 @@ no request. The till never waits for the head office: it reads the store's own t
 |---|---|
 | Same type (the 8 fixed methods), another code | The same row gets the new code: past payments stay linked, the conventions of the store follow |
 | A method without a type | Found by its code, whatever the case |
+| A method without a type whose code is not here, 3.14.0 | Found by one of its old codes, the last one first: the same row gets the new code. Past payments and accepted tickets stay linked, the conventions of the store follow. However many changes the store missed. Only a row without a type that no other method of the list has |
+| The store has a method with the new code and another one with an old code | The one with the new code is the method of the list; the other one is switched off, its payments stay |
 | Two codes exchanged | Works |
 | A method not in the list | Switched off, never deleted. A payment already started finishes; the closing and the ticket Z still show it. **Its accepted tickets stay exactly as they are**: the store finds them again the day it is `LOCAL`. One still active there never takes a barcode from the head office's own ticket (`TicketBarcodeParser`: an active method first) |
 | A method **switched off in the list**, used here with another behaviour | Accepted: the row keeps the store's behaviour and is switched off (no `BEHAVIOUR_USED`: nobody pays with it any more). Switched on again at the head office: refused again |
@@ -135,7 +173,7 @@ Refused whole, the store keeps its own list and goes on selling:
 | Reason | Details | What to do |
 |---|---|---|
 | `CODE_OTHER_TYPE` | `code, storeName, storeType, headOfficeType` (a type empty: a method added by hand) | A method the store added has the code of a fixed method of the head office: give that fixed method another code at the head office (confirmed); or make the store `LOCAL`, correct its method, set `HEAD_OFFICE` again |
-| `BEHAVIOUR_USED` | `code, storeBehaviour, headOfficeBehaviour` | A method already used takes amounts here and scanned tickets there. At the head office: switch the method off and create another one with another code; or correct the store as above |
+| `BEHAVIOUR_USED` | `code, storeBehaviour, headOfficeBehaviour` | A method already used takes amounts here and scanned tickets there. At the head office: switch the method off and create another one with another code (a behaviour never changes); or correct the store as above |
 | `REQUIRED_METHOD` | `type` | An active cash and an active return voucher at the head office |
 | `DUPLICATE` | `code` | Correct the list |
 | `UNREADABLE` | `value` | The store is older than its head office: update it |
@@ -202,12 +240,13 @@ the ERP must know the new one. The head office's page says it **before the valid
   {type: {code, at}}}`), in the same update as the contact: when a code told differs from the one told before, the one before is
   kept with the date (`StorePaymentMethodCodes.merged`). A heartbeat that tells none keeps what was known.
 - **The page reads them.** `GET /admin/headoffice/payment-methods/state` adds `storeCodes`: `[{storeId, store, storeName, type,
-  name, storeCode, headOfficeCode, state, changedAt}]`, one row per store that follows and per fixed method of the list whose
+  name, storeCode, headOfficeCode, state, changedAt, active}]` (`active`, 3.14.0: whether the head office has that method switched on), one row per store that follows and per fixed method of the list whose
   code is another one at that store (`WILL_CHANGE`: replaced when the store applies the list) or was another one before the list
   (`CHANGED`, with the date the head office saw it); and `storesNotTelling`: the stores that follow and did not tell their codes
   yet (no heartbeat since they follow).
 - **"The stores will switch these methods off"** (`missingCodes`) stays for the codes no store has as a fixed method: a missing
-  code that is a `storeCode` of `storeCodes` is shown there, as replaced, not as switched off.
+  code that is a `storeCode` of `storeCodes` is shown there, as replaced, not as switched off; unless the head office has that method
+  switched off (`active` false).
 
 Limits, on purpose: a store that does not follow tells nothing, so its codes are compared **by hand before it is connected**
 (`docs/deploy-note.md`); a store connected after the validation tells its codes in the heartbeat that also brings the list: the
@@ -239,8 +278,9 @@ texts in `admin.hoPaymentMethods`; at a head office only with `paymentmethod.ena
 search by `meta.paymentMethods`, the routes by `byPaymentMethods`, the Stores page); `tools/ho-payment-methods-check.mjs` draws every case and compares the names with this back end.
 
 - **Head office**: Paramètres › Modes de paiement (`/headoffice/settings/payment-methods`). The state at the top
-  (`HeadOfficeListState.vue`): not validated, with the missing codes and "Valider la liste", or validated. What is locked is disabled with
-  its reason. A new code is sent once without `confirmCodeChange`; the 409's details make the question. Tab "Historique"
+  (`HeadOfficeListState.vue`): not validated, with the missing codes, the used methods switched off here (marked "désactivé ici") and "Valider
+  la liste", or validated. What is locked is disabled with its reason; a code never is (3.14.0). A new code is sent once without
+  `confirmCodeChange`; the 409's details make the question, the stores to look at in red. Tab "Historique"
   (`PaymentMethodHistory.vue`), read when it is opened. Without `write:admin-payment-methods`: consulted only.
   After the review:
   - **the codes replaced in the stores**, in the state's panel **before the validation and after it** (`codeRows`): store, method,
@@ -268,6 +308,7 @@ search by `meta.paymentMethods`, the routes by `byPaymentMethods`, the Stores pa
 |---|---|
 | The API and the rules, both applications | core: `PaymentMethodAPI`, `AcceptedTicketAPI`, `PaymentMethodService`, `AcceptedTicketService` |
 | Is a method used? | `PaymentMethodUses`: `StorePaymentMethodUses` (payments, payment changes, session counts), `HoPaymentMethodUses` (the tickets received, by code) |
+| The old codes (3.14.0) | core: `PaymentMethodOldCodes`, `PaymentMethodListDTO.Method.oldCodes`; headoffice: `HoPaymentMethods.keepOldCodes`, `checkNotAnOldCode`, `PaymentMethodStores`, `ConsolidatedSalesService.presentCodes`; store: `PaymentMethodListWriter.byOldCode`. Column: `db/3.14.0/update.sql`, section `payment-method-old-codes` |
 | The till's check of a scanned ticket | store: `ScannedTicketCheckAPI` |
 | The four settings in General setup (spaces, the rows at a head office, the lock's order) | core: `GeneralSetupService.updateFromAdmin`, `PaymentMethodSettingRefusal`; headoffice: `HoPaymentMethods.changing` |
 | What a list replaced at a store (the event, the log line) | store: `PaymentMethodListTrace`, `PaymentMethodListWriter.apply`, `PaymentMethodsDownHandler.traced`; core: `AdminEvents.paymentMethodsReceived` |

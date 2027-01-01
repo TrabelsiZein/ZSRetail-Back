@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -21,7 +22,11 @@ import org.springframework.http.ResponseEntity;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodBehaviour;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
+import com.digithink.zsretail.core.service.PaymentMethodOldCodes;
 import com.digithink.zsretail.core.service.PaymentMethodService;
+import com.digithink.zsretail.headoffice.model.Store;
+import com.digithink.zsretail.headoffice.repository.StoreRepository;
+import com.digithink.zsretail.headoffice.service.HoConventionPaymentMethodSource;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /** 3.12.0: the payment methods changed at the head office, through the API of the page, on a real database. */
@@ -57,12 +62,9 @@ class HoPaymentMethodsTest {
 	}
 
 	@Test
-	@DisplayName("Once the list is validated, an added method keeps its code and its behaviour; its other fields change")
+	@DisplayName("Once the list is validated, an added method keeps its behaviour; its other fields change")
 	void addedMethodFixed() {
 		bed.lists.validate("Zein");
-		PaymentMethod code = bed.sent("TR");
-		code.setCode("TICKETS");
-		assertEquals("CODE_LOCKED", reason(bed.update(code)));
 		PaymentMethod behaviour = bed.sent("TR");
 		behaviour.setBehaviour(PaymentMethodBehaviour.AMOUNT);
 		assertEquals("BEHAVIOUR_LOCKED", reason(bed.update(behaviour)));
@@ -98,9 +100,154 @@ class HoPaymentMethodsTest {
 		assertEquals(wanted, bed.sent("TICKETS").getBehaviour());
 
 		bed.lists.validate("Zein");
-		assertEquals("CODE_LOCKED", reason(bed.rename("TICKETS", "TR")), "confirmed or not");
 		assertEquals(Collections.singletonMap("locked", true),
 				bed.api.behaviourLocked(bed.sent("TICKETS").getId()).getBody());
+	}
+
+	@Test
+	@DisplayName("3.14.0: after the validation too an added method's code changes once confirmed: the conventions follow, its old codes are"
+			+ " kept in order; it takes one back")
+	void addedMethodsCodeAfterTheValidation() {
+		bed.convention("CNAM", "TR");
+		bed.lists.validate("Zein");
+		PaymentMethod code = bed.sent("TR");
+		code.setCode("TICKETS");
+		ResponseEntity<?> unconfirmed = bed.update(code);
+		assertEquals(409, unconfirmed.getStatusCodeValue());
+		assertEquals("{oldCode=TR, newCode=TICKETS, conventions=1}", details(unconfirmed));
+		assertEquals(Collections.emptyList(), old("TR"), "nothing written");
+
+		ResponseEntity<?> renamed = bed.rename("TR", "TICKETS");
+		assertEquals(200, renamed.getStatusCodeValue());
+		assertFalse(((JsonNode) renamed.getBody()).has("oldCodes"), "not in the API");
+		assertEquals(Arrays.asList("TICKETS"), accepted("CNAM"));
+		assertEquals(Arrays.asList("TR"), old("TICKETS"));
+		bed.rename("TICKETS", "RESTO");
+		assertEquals(Arrays.asList("TR", "TICKETS"), old("RESTO"));
+		PaymentMethod name = bed.sent("RESTO");
+		name.setName("Resto");
+		name.setOldCodes(null); // what the page sends back
+		assertEquals(200, bed.update(name).getStatusCodeValue());
+		assertEquals(Arrays.asList("TR", "TICKETS"), old("RESTO"), "another change keeps them");
+
+		assertEquals(200, bed.rename("RESTO", "TR").getStatusCodeValue(), "its own code of before");
+		assertEquals(Arrays.asList("TICKETS", "RESTO"), old("TR"));
+		assertEquals(Arrays.asList("TR"), accepted("CNAM"));
+		assertEquals(200, bed.rename("TR", "tr").getStatusCodeValue());
+		assertEquals(Arrays.asList("TICKETS", "RESTO"), old("tr"), "another writing of the same code is no old code");
+	}
+
+	@Test
+	@DisplayName("3.14.0: a fixed method has no old code: the stores find it by its type")
+	void fixedMethodWithoutOldCodes() {
+		bed.lists.validate("Zein");
+		bed.rename("CLIENT_CHEQUE", "CHQ");
+		assertEquals(Collections.emptyList(), old("CHQ"));
+		assertEquals(200, bed.rename("TR", "CLIENT_CHEQUE").getStatusCodeValue(), "so its code of before is free");
+	}
+
+	@Test
+	@DisplayName("3.14.0: after the validation an old code is refused to another method, new or not, with the name of the method that had it")
+	void oldCodeOfAnother() {
+		bed.method("KDO", "Chèque cadeau", null, null);
+		bed.lists.validate("Zein");
+		bed.rename("TR", "TICKETS");
+		for (String code : Arrays.asList("KDO", "CLIENT_CHEQUE")) {
+			ResponseEntity<?> refused = bed.rename(code, "tr");
+			assertEquals(400, refused.getStatusCodeValue());
+			assertEquals("OLD_CODE", reason(refused));
+			assertEquals("{code=tr, name=Ticket restaurant}", details(refused));
+		}
+		PaymentMethod created = new PaymentMethod();
+		created.setCode("TR");
+		created.setName("Autre");
+		assertEquals("OLD_CODE", reason(bed.api.create(created)));
+		assertEquals(5, bed.methods.count());
+		assertEquals(Arrays.asList("TR"), old("TICKETS"));
+	}
+
+	@Test
+	@DisplayName("3.14.0: before the validation the old code is kept but not reserved: another method that takes it, new or not, takes it away")
+	void oldCodeBeforeTheValidation() {
+		bed.rename("TR", "TICKETS");
+		assertEquals(Arrays.asList("TR"), old("TICKETS"));
+		PaymentMethod created = new PaymentMethod();
+		created.setCode("TR");
+		created.setName("Autre");
+		assertEquals(201, bed.api.create(created).getStatusCodeValue());
+		assertEquals(Collections.emptyList(), old("TICKETS"));
+		bed.rename("TICKETS", "RESTO");
+		assertEquals(Arrays.asList("TICKETS"), old("RESTO"));
+		assertEquals(200, bed.rename("CLIENT_CHEQUE", "TICKETS").getStatusCodeValue());
+		assertEquals(Collections.emptyList(), old("RESTO"));
+	}
+
+	@Test
+	@DisplayName("3.14.0: the confirmation names the stores that do not know old codes, and those that keep their own methods and receive"
+			+ " a convention that follows")
+	void storesOfTheConfirmation() {
+		store("M1", "3.13.1", "HEAD_OFFICE", "HEAD_OFFICE", true);
+		store("M2", "3.14.0", "HEAD_OFFICE", "HEAD_OFFICE", true);
+		store("M3", "3.12.0", "HEAD_OFFICE", null, true);
+		store("M4", "3.12.0", "HEAD_OFFICE", "HEAD_OFFICE", false);
+		store("M5", "3.14.0", "LOCAL", "HEAD_OFFICE", true);
+		store("M6", "3.11.0", null, "HEAD_OFFICE", true);
+		store("M7", "3.14.0", "LOCAL", "LOCAL", true);
+		bed.store("M8"); // never called: nothing is known of it
+
+		PaymentMethod code = bed.sent("TR");
+		code.setCode("TICKETS");
+		assertEquals("{oldCode=TR, newCode=TICKETS, conventions=0, olderStores=M1 · Store M1, M3 · Store M3}",
+				details(bed.update(code)), "before the validation too; no convention follows");
+		bed.lists.validate("Zein");
+		bed.convention("CNAM", "TR", "CLIENT_CHEQUE");
+		code = bed.sent("TR");
+		code.setCode("TICKETS");
+		assertEquals("{oldCode=TR, newCode=TICKETS, conventions=1, olderStores=M1 · Store M1, M3 · Store M3, ownStores=M5 · Store M5,"
+				+ " M6 · Store M6}", details(bed.update(code)));
+		code = bed.sent("CLIENT_CHEQUE");
+		code.setCode("CHQ");
+		assertEquals("{oldCode=CLIENT_CHEQUE, newCode=CHQ, conventions=1, ownStores=M5 · Store M5, M6 · Store M6}",
+				details(bed.update(code)), "a fixed method: every store finds it by its type");
+		code = bed.sent("TR");
+		code.setCode("tr");
+		assertEquals("{oldCode=TR, newCode=tr, conventions=1}", details(bed.update(code)), "the same code for every store");
+		assertEquals(200, bed.rename("TR", "TICKETS").getStatusCodeValue(), "a warning, no refusal");
+
+		HoConventionPaymentMethodSource source = new HoConventionPaymentMethodSource(bed.jdbc, bed.context.getBean(StoreRepository.class));
+		assertTrue(source.storesWithOwnMethods());
+		bed.jdbc.update("update ho_store set active = false where code in ('M5', 'M6', 'M7')");
+		assertFalse(source.storesWithOwnMethods(), "the one that never called does not count");
+	}
+
+	private void store(String code, String version, String paymentMethods, String promotions, boolean active) {
+		Store store = bed.store(code);
+		store.setAppVersion(version);
+		store.setOwnerPaymentMethods(paymentMethods);
+		store.setOwnerPromotions(promotions);
+		store.setActive(active);
+		store.setLastContact(LocalDateTime.now());
+		bed.context.getBean(StoreRepository.class).save(store);
+	}
+
+	private List<String> old(String code) {
+		return PaymentMethodOldCodes.of(bed.sent(code));
+	}
+
+	private static String details(ResponseEntity<?> answer) {
+		return String.valueOf(((Map<?, ?>) answer.getBody()).get("details"));
+	}
+
+	@Test
+	@DisplayName("3.14.0: a method used under its old code only is used: its behaviour stays, it is not deleted")
+	void usedUnderItsOldCode() {
+		bed.method("KDO", "Chèque cadeau", null, null);
+		bed.received("KDO", "Chèque cadeau", "2026-12-01");
+		bed.rename("KDO", "CADEAU");
+		assertEquals("IN_USE", reason(bed.api.deleteById(bed.sent("CADEAU").getId())));
+		PaymentMethod behaviour = bed.sent("CADEAU");
+		behaviour.setBehaviour(PaymentMethodBehaviour.SCANNED_TICKETS);
+		assertEquals("BEHAVIOUR_LOCKED", reason(bed.update(behaviour)));
 	}
 
 	@Test

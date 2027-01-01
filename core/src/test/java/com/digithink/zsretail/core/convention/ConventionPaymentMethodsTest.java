@@ -23,6 +23,7 @@ import com.digithink.zsretail.core.convention.service.ConventionEvents;
 import com.digithink.zsretail.core.convention.service.ConventionService;
 import com.digithink.zsretail.core.link.dto.ConventionCopyDTO;
 import com.digithink.zsretail.core.model.PaymentMethod;
+import com.digithink.zsretail.core.service.PaymentMethodOldCodes;
 
 /**
  * 3.6.0 (ZEN): a convention's accepted payment methods on the convention's side: the rule (ConventionPaymentMethods),
@@ -161,13 +162,34 @@ class ConventionPaymentMethodsTest {
 		stores.put("ESP", "Espèces magasin");
 		stores.put("CHQ", null);
 		stores.put("BON", "");
-		List<Map<String, Object>> choices = ConventionAPI.paymentMethodChoices(own, stores);
+		List<Map<String, Object>> choices = ConventionAPI.paymentMethodChoices(own, stores, false);
+		assertEquals(Arrays.asList("ESP/Espèces/METHOD", "TPE/Carte/METHOD", "chq/Chèque/METHOD", "BON/BON/STORES",
+				"TICKET-RESTO/Ticket Restaurant/STORES"), shown(choices), "the inactive method left out, a code once");
+	}
+
+	@Test
+	@DisplayName("3.14.0: a code a method had before is this method, not a method of the stores: left out, or shown as its old code"
+			+ " while a store manages its own methods")
+	void oldCodes() {
+		PaymentMethod meal = method("TR", "Ticket restaurant", 1, true);
+		PaymentMethodOldCodes.set(meal, Arrays.asList("TICKET", "TICKET_RESTAURANT"));
+		List<PaymentMethod> own = Arrays.asList(meal, method("ESP", "Espèces", 2, true));
+		Map<String, String> stores = new LinkedHashMap<>();
+		stores.put("ticket_restaurant", "Ticket Restaurant magasin");
+		stores.put("KDO", "Chèque cadeau");
+		assertEquals(Arrays.asList("TR/Ticket restaurant/METHOD", "ESP/Espèces/METHOD", "KDO/Chèque cadeau/STORES"),
+				shown(ConventionAPI.paymentMethodChoices(own, stores, false)));
+		assertEquals(Arrays.asList("TR/Ticket restaurant/METHOD", "ESP/Espèces/METHOD", "TICKET/Ticket restaurant/OLD_CODE",
+				"TICKET_RESTAURANT/Ticket restaurant/OLD_CODE", "KDO/Chèque cadeau/STORES"),
+				shown(ConventionAPI.paymentMethodChoices(own, stores, true)));
+	}
+
+	private static List<String> shown(List<Map<String, Object>> choices) {
 		List<String> codes = new ArrayList<>();
 		for (Map<String, Object> choice : choices) {
 			codes.add(choice.get("code") + "/" + choice.get("name") + "/" + choice.get("source"));
 		}
-		assertEquals(Arrays.asList("ESP/Espèces/METHOD", "TPE/Carte/METHOD", "chq/Chèque/METHOD", "BON/BON/STORES",
-				"TICKET-RESTO/Ticket Restaurant/STORES"), codes, "the inactive method left out, a code once");
+		return codes;
 	}
 
 	private static PaymentMethod method(String code, String name, Integer order, boolean active) {

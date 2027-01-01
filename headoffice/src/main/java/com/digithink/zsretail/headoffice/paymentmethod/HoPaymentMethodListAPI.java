@@ -1,5 +1,6 @@
 package com.digithink.zsretail.headoffice.paymentmethod;
 
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -53,8 +54,10 @@ public class HoPaymentMethodListAPI {
 
 	/**
 	 * {validated, validatedAt, validatedBy, version, changedAt, settings: {code: value}, missingCodes: [{code, name, payments,
-	 * lastDate}]}: the codes of the tickets received that the list does not have. After the review, {@code storeCodes}: [{storeId,
-	 * store, storeName, type, name, storeCode, headOfficeCode, state, changedAt}], the fixed methods (cash, card, cheque...) whose
+	 * lastDate}]}: the codes of the tickets received that the list does not have (3.14.0: an old code of a method is in the list).
+	 * 3.14.0, {@code switchedOff}, the same rows, before the validation only: the methods the list has switched off and the stores
+	 * use; their stores will switch them off as well. After the review, {@code storeCodes}: [{storeId,
+	 * store, storeName, type, name, storeCode, headOfficeCode, state, changedAt, active}], the fixed methods (cash, card, cheque...) whose
 	 * code a store that follows will take from the list (WILL_CHANGE) or took (CHANGED): the code that store sends to the ERP at
 	 * each closing; and {@code storesNotTelling}: the stores that follow and did not tell their codes yet. A missing code that is
 	 * a {@code storeCode} is not switched off at that store: its row is renamed.
@@ -76,7 +79,9 @@ public class HoPaymentMethodListAPI {
 		});
 		state.put("settings", content.getSettings());
 		state.put("missingCodes", received.missingFrom(content.getMethods().stream()
-				.map(PaymentMethodListDTO.Method::getCode).collect(Collectors.toList())));
+				.flatMap(HoReceivedPaymentCodes::codesOf).collect(Collectors.toList())));
+		state.put("switchedOff", Boolean.TRUE.equals(state.get("validated")) ? Collections.emptyList()
+				: received.usedAmong(content.getMethods().stream().filter(method -> !method.isActive()).collect(Collectors.toList())));
 		StorePaymentMethodCodes.View codes = StorePaymentMethodCodes.view(stores.findAll(), content);
 		state.put("storeCodes", codes.getRows());
 		state.put("storesNotTelling", codes.getNotTelling());

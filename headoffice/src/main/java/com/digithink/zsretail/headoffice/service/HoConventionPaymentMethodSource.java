@@ -11,6 +11,8 @@ import org.springframework.stereotype.Service;
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.convention.service.ConventionPaymentMethodSource;
+import com.digithink.zsretail.headoffice.paymentmethod.PaymentMethodStores;
+import com.digithink.zsretail.headoffice.repository.StoreRepository;
 
 /**
  * 3.6.0 (ZEN): the payment methods' codes of the stores' ticket copies (ho_ticket_payment), each with its latest name,
@@ -38,10 +40,17 @@ public class HoConventionPaymentMethodSource implements ConventionPaymentMethodS
 			+ " where payment_method_code = cast(? as varchar(255)) order by id desc";
 
 	private final JdbcTemplate jdbc;
+	private final StoreRepository stores;
 
 	@Autowired
-	public HoConventionPaymentMethodSource(JdbcTemplate jdbc) {
+	public HoConventionPaymentMethodSource(JdbcTemplate jdbc, StoreRepository stores) {
 		this.jdbc = jdbc;
+		this.stores = stores;
+	}
+
+	@Override
+	public boolean storesWithOwnMethods() {
+		return stores.findAll().stream().anyMatch(PaymentMethodStores::managesItsOwn);
 	}
 
 	@Override

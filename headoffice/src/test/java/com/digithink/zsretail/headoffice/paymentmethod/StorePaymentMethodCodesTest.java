@@ -123,6 +123,11 @@ class StorePaymentMethodCodesTest {
 		assertEquals("Magasin S1", view.getRows().get(0).getStoreName());
 		assertEquals(Long.valueOf(1), view.getRows().get(0).getStoreId());
 
+		list.getMethods().get(0).setActive(true);
+		list.getMethods().get(1).setActive(false);
+		assertEquals(Arrays.asList(true, false), StorePaymentMethodCodes.view(Collections.singletonList(store(1, "S1", "HEAD_OFFICE", before)),
+				list).getRows().stream().map(StorePaymentMethodCodes.Row::isActive).collect(Collectors.toList()), "3.14.0: switched on or off here");
+
 		// the head office renames its card again: the store that had it will change again
 		list.getMethods().get(1).setCode("CARTE");
 		assertEquals(Arrays.asList(

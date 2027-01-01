@@ -1,6 +1,7 @@
 package com.digithink.zsretail.headoffice.service;
 
 import java.time.LocalDate;
+import java.util.stream.Stream;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Component;
 import com.digithink.zsretail.core.model.AcceptedTicket;
 import com.digithink.zsretail.core.model.PaymentMethod;
 import com.digithink.zsretail.core.repository.AcceptedTicketRepository;
+import com.digithink.zsretail.core.service.PaymentMethodOldCodes;
 import com.digithink.zsretail.core.service.PaymentMethodUses;
 import com.digithink.zsretail.core.service.TicketBarcodeParser;
 import com.digithink.zsretail.core.service.TicketBarcodeParser.Reading;
@@ -15,7 +17,8 @@ import com.digithink.zsretail.core.service.TicketBarcodeParser.Reading;
 /**
  * 3.12.0: a head office's answers about its payment methods. It takes no payment: a method is used when a ticket received
  * from a store was paid with its code (one seek of ix_ho_ticket_payment_method; the parameter cast to the column's varchar,
- * an nvarchar one would scan). The accepted ticket lines used in the stores are not known here.
+ * an nvarchar one would scan). 3.14.0: a code it had before is this method too. The accepted ticket lines used in the stores are
+ * not known here.
  */
 @Component
 public class HoPaymentMethodUses implements PaymentMethodUses {
@@ -32,7 +35,8 @@ public class HoPaymentMethodUses implements PaymentMethodUses {
 
 	@Override
 	public int ofMethod(PaymentMethod method) {
-		return jdbc.queryForList(USED, Integer.class, method.getCode()).size();
+		return Stream.concat(Stream.of(method.getCode()), PaymentMethodOldCodes.of(method).stream())
+				.anyMatch(code -> !jdbc.queryForList(USED, Integer.class, code).isEmpty()) ? 1 : 0;
 	}
 
 	@Override

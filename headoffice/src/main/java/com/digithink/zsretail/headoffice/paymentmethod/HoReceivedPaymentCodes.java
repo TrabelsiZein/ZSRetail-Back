@@ -7,11 +7,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 
 import com.digithink.zsretail.core.convention.ConventionPaymentMethods;
+import com.digithink.zsretail.core.link.dto.PaymentMethodListDTO;
+import com.digithink.zsretail.core.service.PaymentMethodOldCodes;
 import com.digithink.zsretail.headoffice.service.HoConventionPaymentMethodSource;
 
 import lombok.AllArgsConstructor;
@@ -57,5 +60,38 @@ public class HoReceivedPaymentCodes {
 			}
 		}
 		return missing;
+	}
+
+	/**
+	 * 3.14.0: the methods switched off in the list that the stores really use, a row for each with its payments, its old codes
+	 * included: a store that receives the list switches them off too.
+	 */
+	public List<Missing> usedAmong(Collection<PaymentMethodListDTO.Method> switchedOff) {
+		if (switchedOff.isEmpty()) {
+			return new ArrayList<>();
+		}
+		Set<String> used = HoConventionPaymentMethodSource.codesUsed(jdbc).keySet();
+		List<Missing> found = new ArrayList<>();
+		for (PaymentMethodListDTO.Method method : switchedOff) {
+			long payments = 0;
+			LocalDateTime last = null;
+			for (String code : used) {
+				if (codesOf(method).noneMatch(own -> PaymentMethodOldCodes.same(own, code))) {
+					continue;
+				}
+				payments += jdbc.queryForObject(COUNT, Long.class, code);
+				LocalDateTime date = jdbc.queryForObject(LAST_DATE, LocalDateTime.class, code);
+				last = last == null || date != null && date.isAfter(last) ? date : last;
+			}
+			if (payments > 0) {
+				found.add(new Missing(method.getCode(), method.getName(), payments, last));
+			}
+		}
+		return found;
+	}
+
+	/** The code of a method and the ones it had before. */
+	static Stream<String> codesOf(PaymentMethodListDTO.Method method) {
+		return Stream.concat(Stream.of(method.getCode()), method.getOldCodes() == null ? Stream.empty() : method.getOldCodes().stream());
 	}
 }

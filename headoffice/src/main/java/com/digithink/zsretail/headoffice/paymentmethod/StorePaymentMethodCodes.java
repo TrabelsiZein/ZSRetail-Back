@@ -112,6 +112,8 @@ public final class StorePaymentMethodCodes {
 		private final String headOfficeCode;
 		private final State state;
 		private final String changedAt;
+		/** 3.14.0: false: the head office has the method switched off, so the store switches it off as well. */
+		private final boolean active;
 
 		private Row(Store store, PaymentMethodListDTO.Method method, String storeCode, State state, String changedAt) {
 			this.storeId = store.getId();
@@ -123,6 +125,7 @@ public final class StorePaymentMethodCodes {
 			this.headOfficeCode = method.getCode();
 			this.state = state;
 			this.changedAt = changedAt;
+			this.active = method.isActive();
 		}
 	}
 

@@ -11,4 +11,10 @@ public interface ConventionPaymentMethodSource {
 
 	/** Every payment method code found in the stores' ticket copies, with its latest name (null when none), by code. */
 	Map<String, String> codesUsedInStores();
+
+	/**
+	 * 3.14.0: an active store that called the head office manages its own payment methods, so it still uses the code a method of
+	 * the head office had before.
+	 */
+	boolean storesWithOwnMethods();
 }

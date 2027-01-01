@@ -113,6 +113,81 @@ class PaymentMethodListWriterTest {
 	}
 
 	@Test
+	@DisplayName("3.14.0: a method without a type whose code changed at the head office: the same row by its old code; the payments, the"
+			+ " accepted tickets and the conventions follow; the list again writes nothing")
+	void foundByAnOldCode() {
+		store.convention("C1", "TR", "CLIENT_CHEQUE");
+		store.open("S1");
+		Long meal = id("TR");
+		store.sell(meal, BARCODE);
+		in(list, "TR").setOldCodes(Arrays.asList("TR", "TICKETS")); // changed twice while the store was away
+		in(list, "TR").setCode("RESTO");
+		List<Map<String, Object>> lines = store.jdbc.queryForList("select * from accepted_ticket order by id");
+
+		assertTrue(store.write(list));
+		assertEquals(Arrays.asList("CLIENT_ESPECES Espèces", "CLIENT_CHEQUE Chèque", "RETURN_VOUCHER Bon de retour",
+				"RESTO Ticket restaurant"), store.shown());
+		assertEquals(meal, id("RESTO"));
+		assertEquals(Collections.singletonList(meal + ": 10.0"), store.payments());
+		assertEquals(lines, store.jdbc.queryForList("select * from accepted_ticket order by id"));
+		assertEquals("CLIENT_CHEQUE,RESTO", store.accepted("C1"));
+		assertNull(store.methods.findById(meal).get().getOldCodes(), "a store does not keep them");
+
+		List<Map<String, Object>> rows = store.jdbc.queryForList("select * from payment_method order by id");
+		assertFalse(store.write(list), "the old codes are no difference");
+		assertEquals(rows, store.jdbc.queryForList("select * from payment_method order by id"));
+
+		in(list, "RESTO").setOldCodes(Arrays.asList("TICKETS", "RESTO")); // the head office took TR back
+		in(list, "RESTO").setCode("TR");
+		assertTrue(store.write(list));
+		assertEquals(meal, id("TR"));
+		assertEquals("CLIENT_CHEQUE,TR", store.accepted("C1"));
+		assertEquals(4, store.methods.count());
+	}
+
+	@Test
+	@DisplayName("3.14.0: the store has a method with the new code: that one, whole; the one of the old code is switched off, its payments stay")
+	void newCodeAlreadyHere() {
+		store.open("S1");
+		Long meal = id("TR");
+		store.sell(meal, BARCODE);
+		Long second = store.method("RESTO", "Resto", null, PaymentMethodBehaviour.SCANNED_TICKETS).getId();
+		in(list, "TR").setOldCodes(Arrays.asList("TR"));
+		in(list, "TR").setCode("RESTO");
+		assertTrue(store.write(list));
+		assertEquals(second, id("RESTO"));
+		assertEquals(Arrays.asList("TR Ticket restaurant off", "RESTO Ticket restaurant"), store.shown().subList(3, 5));
+		assertEquals(Collections.singletonList(meal + ": 10.0"), store.payments());
+		assertFalse(store.write(list));
+	}
+
+	@Test
+	@DisplayName("3.14.0: an old code never takes a fixed method's row, nor the row of another method of the list; of two rows the last"
+			+ " old code's")
+	void oldCodeNotTaken() {
+		in(list, "TR").setOldCodes(Arrays.asList("CLIENT_CHEQUE", "TR"));
+		in(list, "TR").setCode("RESTO");
+		in(list, "CLIENT_CHEQUE").setCode("CHQ");
+		Long cheque = id("CLIENT_CHEQUE");
+		Long meal = id("TR");
+		assertTrue(store.write(list));
+		assertEquals(cheque, id("CHQ"));
+		assertEquals(meal, id("RESTO"));
+
+		// A store before 3.14.0 had made a second method, TICKETS, and switched RESTO off; the next list, after its update
+		Long second = store.method("TICKETS", "Tickets", null, PaymentMethodBehaviour.SCANNED_TICKETS).getId();
+		list = store.list();
+		list.getMethods().remove(in(list, "TICKETS"));
+		in(list, "RESTO").setOldCodes(Arrays.asList("RESTO", "TICKETS"));
+		in(list, "RESTO").setCode("TR2");
+		added(list, "KDO", PaymentMethodBehaviour.AMOUNT).setOldCodes(Arrays.asList("TICKETS", "TR2"));
+		assertTrue(store.write(list));
+		assertEquals(second, id("TR2"));
+		assertEquals("RESTO Ticket restaurant off", store.shown().get(3));
+		assertEquals("KDO KDO", store.shown().get(5), "TICKETS was taken by the first: a new row");
+	}
+
+	@Test
 	@DisplayName("Same code, another type: the whole list refused, with both; the store keeps its own")
 	void sameCodeAnotherType() {
 		in(list, "CLIENT_ESPECES").setName("Cash");

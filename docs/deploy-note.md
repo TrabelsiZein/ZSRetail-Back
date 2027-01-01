@@ -590,8 +590,9 @@ ParaFendri's two files have them (3.13.0): **ZEN does not receive this function 
    sends it. **Compare also each store's cash, card and cheque codes with the head office's list, before the store is
    connected**: a store keeps its fixed methods and takes the head office's codes, so its next closing sends the head office's code
    to the ERP. Another code at a store: make the head office's code the one the ERP knows for every store, or prepare the ERP for
-   the new code first. Look also at the codes the page lists as missing (used in the tickets already received): add them, or decide that
-   they are switched off in the stores.
+   the new code first. Look also at the methods the page says the stores will switch off: the codes used in the tickets already received that the
+   list does not have, and (3.14.0) the methods switched off here but used in the stores. Correct a code, add a method or switch it on, or decide
+   that the stores switch it off.
 3. **Validate the list** at the head office. Nothing leaves before that.
 4. **Connect one store, before it opens** (no session open, 3.12.0): write `ownership.payment-methods=HEAD_OFFICE` in its outside
    file and restart it. Within a few minutes the head office's page "Stores" says "received". "Refused" gives the reason: correct it
@@ -608,13 +609,24 @@ office's list did not have was switched off, with its accepted tickets as they w
 
 To know:
 
-- **The conventions and a code that changes.** When the head office changes the code of a fixed method, its conventions follow
+- **The conventions and a code that changes.** When the head office changes the code of a method, its conventions follow
   at once and reach the stores by their own copies; a store's own row keeps its old code until that store **accepts** the list:
   a few minutes, longer when it refuses the list or is in error. Meanwhile a convention received there may name a code the store
   does not have yet, and does not accept that method at this store. Not corrected in 3.12.0: change a code while the stores are
   closed, and correct a refusal first.
-- **Once the list is validated, a method added at the head office is never deleted**, only switched off (the stores know it by its
-  code). A wrong code or behaviour after the validation: switch the method off and create another one with another code.
+- **Once the list is validated, a method added at the head office is never deleted**, only switched off (the stores may have it).
+  **A wrong code is corrected on the method itself** (3.14.0), before the validation or after it: each store finds its own method by the old
+  code and gives it the new one, its payments, its accepted tickets and its conventions follow. A wrong **behaviour** after the validation: switch the
+  method off and create another one with another code.
+- **Before changing the code of an added method, every store that follows must be at 3.14.0.** An older one does not know old codes: it creates a second
+  method and switches the first one off. The confirmation names these stores.
+- **A store that keeps its own payment methods but receives the head office's conventions** keeps the old code. When a convention names the
+  method, add the old code to it for these stores (the confirmation names them): a convention may hold both.
+- **ParaFendri's B2C store**: `erp.parafendri.b2c-payment-classes` names the codes of its methods Aramex and Glovo. Nothing changes this line by
+  itself. When the headoffice changes one of these codes, change the line in the store's file and restart the store **the same day, before it
+  sells**. Otherwise its B2C tickets leave for Business Central without `creditSale` and `partnerOrderNo`, and no error says it.
+- **A backup of the head office from before a code change**, put back: see "Known limit" in `docs/modules/payment-methods-head-office.md`
+  before it is connected to its stores again.
 - **`paymentmethod.enabled` removed at the head office while stores still follow**: they keep their methods and sell; their page is read
   only and says why. Write `LOCAL` in each of them to let it decide again.
 - **A store older than 3.12.0** ignores the list. A store of 3.12.0 that decides itself tells nothing of its codes: the page of
