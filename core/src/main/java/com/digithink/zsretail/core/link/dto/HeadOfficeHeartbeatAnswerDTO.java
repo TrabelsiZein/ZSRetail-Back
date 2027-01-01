@@ -85,12 +85,12 @@ public class HeadOfficeHeartbeatAnswerDTO extends HeadOfficePingDTO {
 
 	/**
 	 * 3.12.0: true, to a store that reports its payment methods owned by the head office, when this head office does not manage
-	 * them (paymentmethod.enabled is not true): the store keeps its own and its page says why it is read only. Absent otherwise.
+	 * them (paymentmethod.enabled=false there): the store keeps its own and its page says why it is read only. Absent otherwise.
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private Boolean paymentMethodsOff;
 
-	/** 3.12.0 (ZEN): only from a head office with storesettings.enabled=true; an older store ignores it. */
+	/** 3.12.0 (ZEN): only from a head office without storesettings.enabled=false; an older store ignores it. */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
 	private StoreSettings storeSettings;
 
@@ -121,7 +121,7 @@ public class HeadOfficeHeartbeatAnswerDTO extends HeadOfficePingDTO {
 		private String version;
 		/** The mark of what the head office knows of this store's sellers (HeadOfficeHeartbeatDTO.Sellers); null: nothing. */
 		private String mark;
-		/** This head office does not manage the sellers (seller.enabled is not true there): the store keeps its own. */
+		/** This head office does not manage the sellers (seller.enabled=false there): the store keeps its own. */
 		private boolean off;
 	}
 

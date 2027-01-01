@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.digithink.zsretail.core.link.dto.HeadOfficeHeartbeatDTO;
+import com.digithink.zsretail.core.storesetting.StoreSettingRefusal;
 import com.digithink.zsretail.headoffice.model.Store;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -34,7 +35,7 @@ public final class StoreSettingsState {
 		DIFFERENT,
 		/** At least one not received yet, or received and waiting for the end of the sessions; nothing else. */
 		WAITING,
-		/** Every setting set here has the same value in the store. */
+		/** Every setting set here that the store has has the same value there. */
 		UP_TO_DATE
 	}
 
@@ -78,6 +79,8 @@ public final class StoreSettingsState {
 	private final List<Line> different = new ArrayList<>();
 	private final List<Line> refused = new ArrayList<>();
 	private final List<Line> waiting = new ArrayList<>();
+	/** 3.14.0: refused because the store has not the function (StoreSettingRefusal.SETTING_ABSENT): nothing to correct, in no count. */
+	private final List<Line> absent = new ArrayList<>();
 
 	/** {@code told}: what the store last told (the JSON of HeadOfficeHeartbeatDTO.StoreSettings) and when; null: nothing yet. */
 	public StoreSettingsState(Store store, Collection<? extends Sent> settings, String told, LocalDateTime toldAt, int[] fromVersion,
@@ -122,7 +125,7 @@ public final class StoreSettingsState {
 			line.reason = refusal.getReason();
 			line.message = refusal.getMessage();
 			line.params = refusal.getParams();
-			refused.add(line);
+			(StoreSettingRefusal.SETTING_ABSENT.equals(line.reason) ? absent : refused).add(line);
 		} else {
 			(present ? different : waiting).add(line);
 		}

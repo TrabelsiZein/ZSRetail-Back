@@ -9,8 +9,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 
 /**
- * 3.12.0 (ZEN): storesettings.enabled, a head office only. Absent, blank or false: off. True, trimmed and in any case: on. Any
- * other value: off with one WARN, never a refused start. A store never reads it.
+ * 3.12.0 (ZEN): storesettings.enabled, a head office only. Absent or blank: on since 3.14.0; true, trimmed and in any case: on.
+ * False, and any other value: off with one WARN, never a refused start. A store never reads it.
  */
 class StoreSettingsKeyTest {
 
@@ -26,12 +26,14 @@ class StoreSettingsKeyTest {
 	}
 
 	@Test
-	@DisplayName("A head office: true only (trimmed, any case); no line, blank, false or a wrong value: off, the start goes on")
+	@DisplayName("A head office: on with true (trimmed, any case); 3.14.0: without the line or blank too; off with false or a wrong value, the start goes on")
 	void headOffice() {
 		check(true, headOffice("true"));
 		check(true, headOffice(" True "));
-		check(false, new MockEnvironment().withProperty("node.type", "HEAD_OFFICE"));
-		for (String off : new String[] { "", "  ", " FALSE ", "yes", "1", "ture" }) {
+		check(true, new MockEnvironment().withProperty("node.type", "HEAD_OFFICE"));
+		check(true, headOffice(""));
+		check(true, headOffice("  "));
+		for (String off : new String[] { "false", " FALSE ", "yes", "1", "ture" }) {
 			check(false, headOffice(off));
 		}
 	}

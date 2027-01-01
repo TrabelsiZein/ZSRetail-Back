@@ -172,6 +172,9 @@ import com.digithink.zsretail.support.Installations;
  * <p>
  * 3.14.0, ERP jobs of the stores from the head office: the record gained storejobs.enabled (the head office type file says false, no
  * customer's file has the line): one key more and one line per configuration, false on a head office, (none) on a store.
+ * <p>
+ * 3.14.0, on without a line: paymentmethod.enabled, storesettings.enabled and seller.enabled true on every head office (its type file),
+ * promotion.new-offers.enabled true in every configuration (core's application.properties). A store's seller.enabled is unchanged.
  */
 class ConfigurationKeysProofTest {
 

@@ -182,6 +182,11 @@ class ZZDataInitializerRolesTest {
 		assertEquals(Collections.singletonList("ADMIN"), topUp);
 	}
 
+	/** 3.14.0: what a head office gives ADMIN without a line: the payment methods, the settings and the sellers of its stores. */
+	private static final Set<String> ON_BY_DEFAULT = new HashSet<>(java.util.Arrays.asList("read:admin-headoffice-payment-methods",
+			"write:admin-payment-methods", "read:admin-headoffice-store-settings", "write:admin-headoffice-store-settings",
+			"read:admin-headoffice-sellers", "write:admin-headoffice-sellers"));
+
 	private static MockEnvironment headOffice() {
 		return new MockEnvironment().withProperty("node.type", "HEAD_OFFICE");
 	}
@@ -196,6 +201,7 @@ class ZZDataInitializerRolesTest {
 		assertFalse(HEAD_OFFICE_PERMISSIONS.contains("read:admin-headoffice"), "Network menu permission dropped");
 		Set<String> expected = new HashSet<>(staticSet("ADMIN_PERMISSIONS"));
 		expected.addAll(HEAD_OFFICE_PERMISSIONS);
+		expected.addAll(ON_BY_DEFAULT);
 		expected.addAll(COST); // a head office that keeps its stock (headoffice.stock.enabled absent: true)
 		expected.add("write:admin-ticket-templates"); // 3.5.0, step 5: the save (the page: in HEAD_OFFICE_PERMISSIONS)
 		expected.add(ZZDataInitializer.LOYALTY_IMPORT_PERMISSION); // 3.7.0, loyalty members step 2b: the import's API
@@ -228,14 +234,14 @@ class ZZDataInitializerRolesTest {
 	}
 
 	@Test
-	@DisplayName("3.12.0: the two rights of the payment methods given to a head office's ADMIN only with paymentmethod.enabled=true, a"
+	@DisplayName("3.12.0: the two rights of the payment methods given to a head office's ADMIN unless paymentmethod.enabled=false, a"
 			+ " new database and one of before; a store's ADMIN keeps its own")
 	void paymentMethodsOfTheStores() throws Exception {
 		List<String> rights = java.util.Arrays.asList("read:admin-headoffice-payment-methods", "write:admin-payment-methods");
-		MockEnvironment on = headOffice().withProperty("paymentmethod.enabled", "true");
+		MockEnvironment on = headOffice(); // 3.14.0: without the line too
 		assertTrue(seedRoles(on, true, Collections.emptyMap()).get("ADMIN").getPermissions().containsAll(rights));
 		Map<String, AppRole> existing = existingRoles("read:home");
-		seedRoles(headOffice(), true, existing);
+		seedRoles(headOffice().withProperty("paymentmethod.enabled", "false"), true, existing);
 		assertTrue(Collections.disjoint(rights, existing.get("ADMIN").getPermissions()));
 		seedRoles(on, true, existing);
 		assertTrue(existing.get("ADMIN").getPermissions().containsAll(rights));
@@ -245,14 +251,14 @@ class ZZDataInitializerRolesTest {
 	}
 
 	@Test
-	@DisplayName("3.12.0: the two rights of the settings of the stores given to a head office's ADMIN only with"
-			+ " storesettings.enabled=true; never on a store")
+	@DisplayName("3.12.0: the two rights of the settings of the stores given to a head office's ADMIN unless"
+			+ " storesettings.enabled=false; never on a store")
 	void settingsOfTheStores() throws Exception {
 		List<String> rights = java.util.Arrays.asList("read:admin-headoffice-store-settings", "write:admin-headoffice-store-settings");
 		Map<String, AppRole> existing = existingRoles("read:home");
-		seedRoles(headOffice(), true, existing);
+		seedRoles(headOffice().withProperty("storesettings.enabled", "false"), true, existing);
 		assertTrue(Collections.disjoint(rights, existing.get("ADMIN").getPermissions()));
-		seedRoles(headOffice().withProperty("storesettings.enabled", "true"), true, existing);
+		seedRoles(headOffice(), true, existing); // 3.14.0: without the line too
 		assertTrue(existing.get("ADMIN").getPermissions().containsAll(rights));
 		assertTrue(Collections.disjoint(rights, seedRoles(new MockEnvironment().withProperty("storesettings.enabled", "true"), true,
 				Collections.emptyMap()).get("ADMIN").getPermissions()));
@@ -288,14 +294,14 @@ class ZZDataInitializerRolesTest {
 	}
 
 	@Test
-	@DisplayName("3.12.0: the two rights of the sellers of the stores given to a head office's ADMIN only with seller.enabled=true;"
+	@DisplayName("3.12.0: the two rights of the sellers of the stores given to a head office's ADMIN unless seller.enabled=false;"
 			+ " never on a store")
 	void sellersOfTheStores() throws Exception {
 		List<String> rights = java.util.Arrays.asList("read:admin-headoffice-sellers", "write:admin-headoffice-sellers");
 		Map<String, AppRole> existing = existingRoles("read:home");
-		seedRoles(headOffice(), true, existing);
+		seedRoles(headOffice().withProperty("seller.enabled", "false"), true, existing);
 		assertTrue(Collections.disjoint(rights, existing.get("ADMIN").getPermissions()));
-		seedRoles(headOffice().withProperty("seller.enabled", "true"), true, existing);
+		seedRoles(headOffice(), true, existing); // 3.14.0: without the line too
 		assertTrue(existing.get("ADMIN").getPermissions().containsAll(rights));
 		assertTrue(Collections.disjoint(rights, seedRoles(new MockEnvironment().withProperty("seller.enabled", "true"), true,
 				Collections.emptyMap()).get("ADMIN").getPermissions()));
@@ -570,6 +576,7 @@ class ZZDataInitializerRolesTest {
 
 		assertEquals(Collections.singletonList("ADMIN"), saves);
 		Set<String> expected = new HashSet<>(HEAD_OFFICE_PERMISSIONS);
+		expected.addAll(ON_BY_DEFAULT);
 		expected.addAll(COST);
 		expected.add("write:admin-ticket-templates"); // 3.5.0, step 5
 		expected.add("write:admin-loyalty-import"); // 3.7.0, loyalty members step 2b, topped up at the start

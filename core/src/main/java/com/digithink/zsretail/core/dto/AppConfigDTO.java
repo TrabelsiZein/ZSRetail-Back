@@ -363,20 +363,20 @@ public class AppConfigDTO {
 	private boolean itemDiscountEnabled;
 
 	/**
-	 * 3.12.0: true on a head office with paymentmethod.enabled=true: it manages the payment methods of its stores (the page, the
+	 * 3.12.0: true on a head office without paymentmethod.enabled=false: it manages the payment methods of its stores (the page, the
 	 * column of the Stores page). False elsewhere, always on a store (whose own page never depends on it), and a missing field (an
 	 * older backend) reads as false: nothing shown.
 	 */
 	private boolean paymentMethodEnabled;
 
 	/**
-	 * 3.12.0: true on a head office with storesettings.enabled=true: it sends settings to its stores (the page "Réglages des
+	 * 3.12.0: true on a head office without storesettings.enabled=false: it sends settings to its stores (the page "Réglages des
 	 * magasins"). False elsewhere, always on a store, and a missing field (an older backend) reads as false: nothing shown.
 	 */
 	private boolean storeSettingsEnabled;
 
 	/**
-	 * 3.12.0: true on a head office with seller.enabled=true: it manages the sellers of its stores (the page "Vendeurs"). False
+	 * 3.12.0: true on a head office without seller.enabled=false: it manages the sellers of its stores (the page "Vendeurs"). False
 	 * elsewhere, always on a store (sellerEnabled there; ownership.SELLERS says who decides its sellers), and a missing field (an
 	 * older backend) reads as false: nothing shown.
 	 */
@@ -396,7 +396,7 @@ public class AppConfigDTO {
 	private Integer posPageMinimum;
 
 	/**
-	 * 3.12.0: true with promotion.new-offers.enabled=true, on a store and on a head office alike: the Promotions page shows the
+	 * 3.12.0: true without promotion.new-offers.enabled=false, on a store and on a head office alike: the Promotions page shows the
 	 * progressive promotion, the linked offers and the amount per piece. False, and a missing field (an older backend): hidden.
 	 */
 	private boolean promotionNewOffers;

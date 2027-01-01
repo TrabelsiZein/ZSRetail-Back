@@ -5,7 +5,7 @@ Written 2026-12-25, before the code. How it works once built: `docs/modules/sell
 ## The decisions
 
 - Store file: `ownership.sellers=HEAD_OFFICE` or `LOCAL`. Missing: `LOCAL`, exactly as today.
-- Headoffice file: `seller.enabled=true` shows the page; hidden without it.
+- Headoffice file: `seller.enabled=true` shows the page; hidden without it (until 3.13.1; since 3.14.0 shown without it, `false` hides it).
 - A seller goes to all the stores, or to chosen ones.
 - A store in `HEAD_OFFICE` only consults its sellers, in the API too. Only the headoffice creates them.
 - Nothing changes in the stores before the list is validated at the headoffice.

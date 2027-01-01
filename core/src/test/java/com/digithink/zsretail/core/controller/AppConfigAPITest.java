@@ -598,24 +598,25 @@ class AppConfigAPITest {
 	}
 
 	@Test
-	@DisplayName("3.12.0: promotionNewOffers true only with promotion.new-offers.enabled=true, on a store and on a head office alike")
+	@DisplayName("3.12.0: promotionNewOffers on a store and on a head office alike; 3.14.0: also without promotion.new-offers.enabled, false hides them")
 	void promotionNewOffers() throws Exception {
-		assertFalse(headOffice().isPromotionNewOffers(), "no line");
-		assertEquals("false", new ObjectMapper().valueToTree(dynamics()).get("promotionNewOffers").toString(), "a store, no line");
+		assertTrue(headOffice().isPromotionNewOffers(), "no line");
+		assertEquals("true", new ObjectMapper().valueToTree(dynamics()).get("promotionNewOffers").toString(), "a store, no line");
 		assertTrue(config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("promotion.new-offers.enabled",
 				"true"), true, true).isPromotionNewOffers());
 		assertTrue(config(new MockEnvironment().withProperty("promotion.new-offers.enabled", "true"), true, true).isPromotionNewOffers());
-		for (String off : new String[] { "", "false", "yes" }) {
+		for (String off : new String[] { "false", "yes" }) {
 			assertFalse(config(new MockEnvironment().withProperty("promotion.new-offers.enabled", off), true, true).isPromotionNewOffers(), off);
 		}
 	}
 
 	@Test
-	@DisplayName("3.12.0: storeSettingsEnabled true only on a head office with storesettings.enabled=true")
+	@DisplayName("3.12.0: storeSettingsEnabled true only on a head office; 3.14.0: also without storesettings.enabled, false hides them")
 	void storeSettingsEnabled() throws Exception {
-		assertFalse(headOffice().isStoreSettingsEnabled(), "no line");
-		assertTrue(config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("storesettings.enabled",
-				"true"), true, true).isStoreSettingsEnabled());
+		assertTrue(headOffice().isStoreSettingsEnabled(), "no line");
+		assertFalse(config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("storesettings.enabled",
+				"false"), true, true).isStoreSettingsEnabled());
+		assertFalse(config(new MockEnvironment(), true, true).isStoreSettingsEnabled(), "a store, no line");
 		assertFalse(config(new MockEnvironment().withProperty("storesettings.enabled", "true"), true, true)
 				.isStoreSettingsEnabled(), "a store");
 	}
@@ -640,10 +641,16 @@ class AppConfigAPITest {
 	}
 
 	@Test
-	@DisplayName("3.12.0: headOfficeSellersEnabled true only on a head office with seller.enabled=true, sellerEnabled only on a store; a"
+	@DisplayName("3.12.0: headOfficeSellersEnabled true only on a head office (3.14.0: also without seller.enabled), sellerEnabled only on a store; a"
 			+ " store says who decides its sellers")
 	void headOfficeSellersEnabled() throws Exception {
-		assertFalse(headOffice().isHeadOfficeSellersEnabled(), "no line");
+		assertTrue(headOffice().isHeadOfficeSellersEnabled(), "no line");
+		assertFalse(headOffice().isSellerEnabled());
+		assertFalse(config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("seller.enabled", "false"), true,
+				true).isHeadOfficeSellersEnabled());
+		AppConfigDTO alone = config(new MockEnvironment(), true, true);
+		assertFalse(alone.isSellerEnabled(), "a store, no line: no sellers at its till");
+		assertFalse(alone.isHeadOfficeSellersEnabled());
 		AppConfigDTO office = config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("seller.enabled",
 				"true"), true, true);
 		assertTrue(office.isHeadOfficeSellersEnabled());
@@ -665,9 +672,11 @@ class AppConfigAPITest {
 	}
 
 	@Test
-	@DisplayName("3.12.0: paymentMethodEnabled true only on a head office with paymentmethod.enabled=true")
+	@DisplayName("3.12.0: paymentMethodEnabled true only on a head office; 3.14.0: also without paymentmethod.enabled, false hides them")
 	void paymentMethodEnabled() throws Exception {
-		assertFalse(headOffice().isPaymentMethodEnabled(), "no line");
+		assertTrue(headOffice().isPaymentMethodEnabled(), "no line");
+		assertFalse(config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("paymentmethod.enabled", "false"),
+				true, true).isPaymentMethodEnabled());
 		assertTrue(config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("paymentmethod.enabled",
 				"true"), true, true).isPaymentMethodEnabled());
 		assertFalse(config(new MockEnvironment().withProperty("node.type", "HEAD_OFFICE").withProperty("paymentmethod.enabled",

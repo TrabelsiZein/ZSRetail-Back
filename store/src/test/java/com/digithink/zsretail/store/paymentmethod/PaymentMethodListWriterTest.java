@@ -241,6 +241,27 @@ class PaymentMethodListWriterTest {
 	}
 
 	@Test
+	@DisplayName("3.14.0: a convention with the old code and the new one, before the list and after it: a store that follows accepts the"
+			+ " right method, of a fixed method and of an added one")
+	void conventionWithBothCodes() {
+		store.convention("C1", "TR", "RESTO", "CLIENT_CHEQUE", "CHQ");
+		Long meal = id("TR");
+		Long cheque = id("CLIENT_CHEQUE");
+		in(list, "TR").setOldCodes(Arrays.asList("TR"));
+		in(list, "TR").setCode("RESTO");
+		in(list, "CLIENT_CHEQUE").setCode("CHQ");
+		assertTrue(store.write(list));
+		assertEquals("CHQ,RESTO", store.accepted("C1"));
+		store.convention("C2", "TR", "RESTO", "CLIENT_CHEQUE", "CHQ"); // the head office's copy, received after the list
+		for (String convention : Arrays.asList("C1", "C2")) {
+			List<String> accepted = Arrays.asList(store.accepted(convention).split(","));
+			assertEquals(Arrays.asList(cheque, meal), store.methods.findAll().stream().filter(row -> com.digithink.zsretail.core.convention
+					.ConventionPaymentMethods.accepts(accepted, row.getCode())).map(row -> row.getId()).sorted()
+					.collect(java.util.stream.Collectors.toList()), convention);
+		}
+	}
+
+	@Test
 	@DisplayName("Two codes exchanged, and a code taken from a method that gets another: each payment keeps its method")
 	void exchangedCodes() {
 		Long cheque = id("CLIENT_CHEQUE");

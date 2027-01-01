@@ -63,7 +63,7 @@ public class PaymentMethodsDownHandler implements DownHandler {
 	/** What the store's page and the head office show. */
 	public enum State {
 		RECEIVED, WAITING, REFUSED, ERROR, HEAD_OFFICE_NOT_READY,
-		/** The head office does not manage the payment methods (paymentmethod.enabled is not true there). */
+		/** The head office does not manage the payment methods (paymentmethod.enabled is off there). */
 		HEAD_OFFICE_OFF
 	}
 
@@ -152,7 +152,7 @@ public class PaymentMethodsDownHandler implements DownHandler {
 	public void announced(String version, boolean headOfficeOff) {
 		if (headOfficeOff && !off) {
 			log.warn("Head office link: this store has ownership.payment-methods=HEAD_OFFICE but its head office does not manage the"
-					+ " payment methods (paymentmethod.enabled is not true there). The store keeps its own and sells with them; they"
+					+ " payment methods (paymentmethod.enabled is off there). The store keeps its own and sells with them; they"
 					+ " cannot be changed here until one of the two lines is.");
 		}
 		off = headOfficeOff;

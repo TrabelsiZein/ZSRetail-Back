@@ -60,12 +60,12 @@ the table `cashier_change`; a responsible opens the session of a POS machine; st
 `pending-tickets` (3.9.1: the switch "Tickets en attente", `PENDING_TICKETS_ENABLED`, on by default) ·
 `cash-count` (3.11.0: the cash counted by notes and coins, `CASH_COUNT_INPUT`, `TOTAL` by default) ·
 `payment-methods-head-office` (3.12.0: the payment methods set once at the head office for its stores,
-hidden without `paymentmethod.enabled=true` there, `ownership.payment-methods=HEAD_OFFICE` at a store: the validation, the list, what a store does with it, its states, the history, the screens) ·
+shown unless `paymentmethod.enabled=false` there (3.14.0), `ownership.payment-methods=HEAD_OFFICE` at a store: the validation, the list, what a store does with it, its states, the history, the screens) ·
 `sign-in` (3.12.0: the key of an installation, how long a sign-in lasts, `signin.hours`, the factory passwords, its refusals, the images' rights, the closed
 addresses) ·
 `api-rights` (3.12.0: the right each address that changes something needs, the one list `api-rights.txt`, `apirights.mode` LOG or REFUSE) ·
-`store-settings` (3.12.0: settings of the General setup sent by the head office to its stores, hidden without
-`storesettings.enabled=true` there: the rules, the 40 settings, the API, what a store tells) ·
+`store-settings` (3.12.0: settings of the General setup sent by the head office to its stores, shown unless
+`storesettings.enabled=false` there (3.14.0): the rules, the 40 settings, the API, what a store tells) ·
 `pos-variants` (3.13.0: one tile per article in the POS screen and a window of its variants, `POS_GROUP_VARIANTS`, off by default) ·
 `store-company-info` (3.13.0: the company name, the logo, the matricule fiscal, the bank... of the stores sent by the head office, hidden
 without `companyinfo.enabled=true` there) ·

@@ -78,8 +78,8 @@ GO
 -- <<< section ho-store-jobs
 
 -- >>> section payment-method-old-codes
--- The codes a payment method without a fixed type had before at a headoffice (a JSON list, the oldest first), sent with the list: a
--- store finds its own row by them and gives it the new code (docs/modules/payment-methods-head-office.md). Empty everywhere at the
+-- The codes a payment method had before at a headoffice (a JSON list, the oldest first). Those of a method without a fixed type are sent
+-- with the list: a store finds its own row by them and gives it the new code (docs/modules/payment-methods-head-office.md). Empty everywhere at the
 -- beginning, and always on a store: the two applications have the same table. Hibernate's form (HoPaymentMethodTablesTest).
 IF OBJECT_ID(N'payment_method', N'U') IS NOT NULL AND COL_LENGTH(N'payment_method', N'old_codes') IS NULL
 	ALTER TABLE payment_method ADD old_codes nvarchar(max);
@@ -103,7 +103,12 @@ INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 ('3.14.0', 'IMPROVE', N'La page des tâches ERP ne montre plus les tâches que la connexion à l''ERP du magasin ne fait pas.'),
 ('3.14.0', 'NEW', N'Modes de paiement gérés par le headoffice : le code d''un mode ajouté (Ticket Restaurant, Chèque Cadeau, ou un mode créé à la main) peut maintenant être corrigé, même après la validation de la liste. Chaque magasin retrouve son mode et lui donne le nouveau code : ses paiements, ses tickets acceptés et ses conventions suivent. L''ancien code reste réservé à ce mode. Avant la confirmation, la page nomme les magasins qui n''ont pas encore la version 3.14.0 : mettez-les à jour d''abord.'),
 ('3.14.0', 'IMPROVE', N'Avant la validation de la liste des modes de paiement, le headoffice montre aussi les modes désactivés dans la liste mais utilisés dans les magasins, avec le nombre de paiements reçus.'),
-('3.14.0', 'IMPROVE', N'Un nouveau headoffice reçoit, comme un nouveau magasin, les modes Ticket Restaurant et Chèque Cadeau avec leurs émetteurs habituels, désactivés.');
+('3.14.0', 'IMPROVE', N'Un nouveau headoffice reçoit, comme un nouveau magasin, les modes Ticket Restaurant et Chèque Cadeau avec leurs émetteurs habituels, désactivés.'),
+('3.14.0', 'NEW', N'Headoffice : les pages « Modes de paiement », « Vendeurs » et « Réglages des magasins » sont maintenant affichées sans activation. Rien ne part vers les magasins avant la validation d''une liste ou l''enregistrement d''un réglage. Un magasin gère toujours lui-même ses modes de paiement et ses vendeurs, sauf s''il a été configuré pour suivre le headoffice.'),
+('3.14.0', 'NEW', N'Promotions : la remise progressive par pièce, l''avantage sur d''autres articles et le montant par pièce sont maintenant proposés partout. Les promotions existantes ne changent pas.'),
+('3.14.0', 'IMPROVE', N'Promotions avec un montant : « Une fois par ligne » est maintenant choisi au départ, pour une nouvelle promotion et quand un pourcentage devient un montant. Avant, c''était « Par pièce ». Pour enlever le montant sur chaque pièce, choisissez « Par pièce ». Une promotion enregistrée garde son choix, aussi quand elle est dupliquée.'),
+('3.14.0', 'IMPROVE', N'Headoffice : quand le code d''un mode de paiement change, les conventions gardent aussi l''ancien code tant qu''un magasin gère lui-même ses modes de paiement. Le mode y reste accepté : il n''y a rien à corriger à la main.'),
+('3.14.0', 'FIX', N'Headoffice, page Magasins : un magasin qui n''utilise pas les vendeurs n''est plus marqué en rouge, ni compté dans « À vérifier », quand le headoffice envoie le réglage des vendeurs.');
 GO
 -- <<< section release-notes
 

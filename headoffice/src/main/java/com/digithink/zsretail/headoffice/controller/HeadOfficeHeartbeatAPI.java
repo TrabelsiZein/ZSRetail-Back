@@ -70,11 +70,11 @@ public class HeadOfficeHeartbeatAPI {
 	@org.springframework.beans.factory.annotation.Autowired(required = false)
 	private com.digithink.zsretail.headoffice.service.CopiesDownFeed copiesDownFeed;
 
-	/** 3.12.0: the version of the payment methods' list; null without paymentmethod.enabled=true: the stores are told so. */
+	/** 3.12.0: the version of the payment methods' list; null with paymentmethod.enabled=false: the stores are told so. */
 	@Autowired(required = false)
 	private HoPaymentMethodLists paymentMethods;
 
-	/** 3.12.0: the settings sent to the stores; null without storesettings.enabled=true: nothing asked, nothing told. */
+	/** 3.12.0: the settings sent to the stores; null with storesettings.enabled=false: nothing asked, nothing told. */
 	@Autowired(required = false)
 	private HoStoreSettings storeSettings;
 
@@ -86,7 +86,7 @@ public class HeadOfficeHeartbeatAPI {
 	@Autowired(required = false)
 	private HoStoreJobs storeJobs;
 
-	/** 3.12.0: the sellers of the stores; null without seller.enabled=true: the stores that ask for them are told so. */
+	/** 3.12.0: the sellers of the stores; null with seller.enabled=false: the stores that ask for them are told so. */
 	@Autowired(required = false)
 	private HoSellerLists sellers;
 

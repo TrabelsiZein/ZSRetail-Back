@@ -351,6 +351,8 @@ class StoreSettingsRoundTripTest {
 					+ line.getStoreValue() + " " + line.getReason()));
 			state.getWaiting().forEach(line -> lines.add("waiting " + line.getCode() + " " + line.getHeadOfficeValue() + "/"
 					+ line.getStoreValue()));
+			state.getAbsent().forEach(line -> lines.add("absent " + line.getCode() + " " + line.getHeadOfficeValue() + "/"
+					+ line.getStoreValue() + " " + line.getReason()));
 			return state.getState() + (lines.isEmpty() ? "" : " " + String.join(", ", lines));
 		}
 	}
@@ -565,7 +567,7 @@ class StoreSettingsRoundTripTest {
 		one.beat();
 		assertEquals("10", one.value(DAYS));
 		assertEquals("false", one.value(IMAGES));
-		assertEquals("REFUSED refused MAX_DAYS_FOR_RETURN 77/10 REFUSED, refused SELLER_MODE MANDATORY/null SETTING_ABSENT",
+		assertEquals("REFUSED refused MAX_DAYS_FOR_RETURN 77/10 REFUSED, absent SELLER_MODE MANDATORY/null SETTING_ABSENT",
 				one.shown());
 		int pulls = one.pulls;
 		assertEquals(1, one.beat());
@@ -574,7 +576,8 @@ class StoreSettingsRoundTripTest {
 		setOk(DAYS, "60");
 		one.beat();
 		assertEquals("60", one.value(DAYS));
-		assertEquals("REFUSED refused SELLER_MODE MANDATORY/null SETTING_ABSENT", one.shown());
+		assertEquals("UP_TO_DATE absent SELLER_MODE MANDATORY/null SETTING_ABSENT", one.shown(),
+				"3.14.0: a function the store has not: nothing to correct, no refusal counted");
 	}
 
 	private static final List<String> THREE_WAIT = Arrays.asList("CASHIER_CHANGE SESSION_OPEN", "CASHIER_CHANGE_COUNT SESSION_OPEN",

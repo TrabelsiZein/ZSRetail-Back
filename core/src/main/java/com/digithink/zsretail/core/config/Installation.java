@@ -142,20 +142,20 @@ public enum Installation {
 	ITEM_DISCOUNT("A head office that manages the discounts per item: itemdiscount.enabled=true.",
 			NodeOwnership::isItemDiscountSet),
 
-	/** 3.12.0: a head office that manages the payment methods of its stores (paymentmethod.enabled=true). */
-	PAYMENT_METHOD("A head office that manages the payment methods of its stores: paymentmethod.enabled=true.",
+	/** 3.12.0: a head office that manages the payment methods of its stores (paymentmethod.enabled; 3.14.0: on unless "false"). */
+	PAYMENT_METHOD("A head office that manages the payment methods of its stores: paymentmethod.enabled, on unless false.",
 			NodeOwnership::isPaymentMethodSet),
 
-	/** 3.12.0: a head office that manages the sellers of its stores (seller.enabled=true there). */
-	HEAD_OFFICE_SELLERS("A head office that manages the sellers of its stores: seller.enabled=true.",
+	/** 3.12.0: a head office that manages the sellers of its stores (seller.enabled there; 3.14.0: on unless "false"). */
+	HEAD_OFFICE_SELLERS("A head office that manages the sellers of its stores: seller.enabled, on unless false.",
 			NodeOwnership::isHeadOfficeSellersSet),
 
 	/** 3.13.0: a head office that manages the users and the roles of its stores (user.enabled=true). */
 	HEAD_OFFICE_USERS("A head office that manages the users and the roles of its stores: user.enabled=true.",
 			NodeOwnership::isHeadOfficeUsersSet),
 
-	/** 3.12.0: a head office that sends settings to its stores (storesettings.enabled=true). */
-	STORE_SETTINGS("A head office that sends settings to its stores: storesettings.enabled=true.",
+	/** 3.12.0: a head office that sends settings to its stores (storesettings.enabled; 3.14.0: on unless "false"). */
+	STORE_SETTINGS("A head office that sends settings to its stores: storesettings.enabled, on unless false.",
 			NodeOwnership::isStoreSettingsSet),
 
 	/** 3.13.0: a head office that sends company information to its stores (companyinfo.enabled=true). */
@@ -168,9 +168,9 @@ public enum Installation {
 
 	/**
 	 * 3.12.0: where the payment methods and their accepted tickets have an API: every store, and a head office that manages them. A
-	 * head office without the switch answers 404, as before 3.12.0.
+	 * head office with the switch off answers 404, as before 3.12.0.
 	 */
-	PAYMENT_METHOD_PAGES("A store, or a head office with paymentmethod.enabled=true.",
+	PAYMENT_METHOD_PAGES("A store, or a head office without paymentmethod.enabled=false.",
 			env -> !HEAD_OFFICE.isTrue(env) || NodeOwnership.isPaymentMethodSet(env));
 
 	private final String meaning;

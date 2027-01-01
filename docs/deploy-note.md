@@ -286,7 +286,7 @@ An older database first runs the scripts of the versions in between, in order (t
 1. Tell the customer: everybody signs in again once; `admin` and `responsible` may be asked to choose a password (they keep it safe);
    some prices change (below).
 2. The outside files: **nothing to add for an ordinary customer**. `signin.factory-passwords` is in none of them. The lines that show a
-   new function, only where it was decided:
+   new function, only where it was decided (**3.14.0 shows the last four without a line**, see its section below):
 
    | Function | Headoffice | Each store that follows |
    |---|---|---|
@@ -424,6 +424,41 @@ Aramex and Glovo, as written in Moyens de paiement, comma separated.
 3. The ERP jobs of the stores, from the headoffice: hidden by default. `storejobs.enabled=true` in the headoffice's outside file shows them
    (ERP › "Tâches ERP des magasins"; who is signed in signs in again to have the right); nothing in the stores, which must be at 3.14.0. No customer's file has the line yet. Turning on an
    export from there sends every document waiting in the store: read the number before confirming (`modules/store-jobs.md`).
+4. **Four functions are shown without a line in the outside file.** Nothing to add; read this before the update:
+
+   | Function | Shown now at | The line that hides it |
+   |---|---|---|
+   | Payment methods of the stores | the headoffice | `paymentmethod.enabled=false` |
+   | Settings of the stores | the headoffice | `storesettings.enabled=false` |
+   | Sellers of the stores | the headoffice | `seller.enabled=false` |
+   | New promotion offers | the headoffice and every store | `promotion.new-offers.enabled=false` |
+
+   - **Removing a line no longer hides a function: `false` does.** A file that already says `false` keeps it hidden. A file that says `true`
+     changes nothing.
+   - **The ones who see the pages**: at the headoffice, the role ADMIN receives the rights at the start; who is signed in signs in again. Give them to
+     the other roles on the Roles page.
+   - **Nothing leaves for a store** before somebody validates a list (payment methods, sellers) or saves a value ("Réglages des magasins") at the
+     headoffice. **A list validated before is sent again**: a headoffice where the line was removed or `false` after a validation sends its list again,
+     from the first start with the function shown, to the stores whose file still says `HEAD_OFFICE`; a setting saved before, to every store that did
+     not receive it. To avoid it, write `false` before the update.
+   - **A store never follows by itself.** The lines to write in the outside file of a store that must follow, then a restart:
+
+     ```properties
+     # The payment methods of the headoffice
+     ownership.payment-methods=HEAD_OFFICE
+     # The sellers of the headoffice: the two lines
+     seller.enabled=true
+     ownership.sellers=HEAD_OFFICE
+     ```
+
+     Both need the link (`headoffice.url`, `headoffice.api-key`). Without them the store decides itself, and without `seller.enabled=true` it has no
+     sellers at its till. The order to follow: "The payment methods managed from the head office" and "The sellers managed from the headoffice" below.
+     The settings of the stores need no line: **every store from 3.12.0 receives a value saved there.**
+   - **New promotions**: an amount is now taken **"Une fois par ligne"** unless "Par pièce" is chosen. ParaFendri had "Par pièce" at the start: tell who makes
+     its promotions. The promotions that exist do not change. A store older than 3.12.0 does not receive the new kinds; the page names it before the save.
+   - Still hidden without their line: `user.enabled`, `companyinfo.enabled`, `storejobs.enabled`, `itemdiscount.enabled`, `convention.enabled`.
+5. **A code of a payment method changed at the headoffice**: the conventions keep the old code beside the new one while a store manages its own payment
+   methods. Nothing to add by hand any more.
 
 ### From an older version: the scripts to run
 
@@ -551,11 +586,11 @@ Tested on H2: `ItemDiscountsRoundTripTest`, the methods `restored...`, run these
 
 ## The sellers managed from the headoffice (3.12.0, ZEN)
 
-Hidden by default; `docs/modules/sellers.md`, "Sellers from the headoffice". In `configs/customers` only ParaFendri's two files have the lines (3.13.0).
+Shown at the headoffice without a line since 3.14.0 (`seller.enabled=false` hides it); `docs/modules/sellers.md`, "Sellers from the headoffice". In `configs/customers` only ParaFendri's two files have the lines (3.13.0).
 
-1. **The headoffice**: `db/3.12.0/update.sql` (again on a database already at 3.12.0), the WAR, `seller.enabled=true` in its outside file, a
+1. **The headoffice**: `db/3.12.0/update.sql` (again on a database already at 3.12.0), the WAR, `seller.enabled=true` in its outside file (before 3.14.0), a
    restart. Users already signed in sign out and in again to see the menu.
-2. **The stores that follow**: the script (again), the WAR, `ownership.sellers=HEAD_OFFICE` in the outside file, a restart. Their page only
+2. **The stores that follow**: the script (again), the WAR, `seller.enabled=true` and `ownership.sellers=HEAD_OFFICE` in the outside file, a restart. Their page only
    consults from now on; their sellers stay and sell. Nothing else changes yet.
 3. **Create the sellers at the headoffice**, with the same code and the same name as in their store: they are taken over with their history.
    The page then says, for each store, who will be taken over, created, switched off, who has another name, and a list that will be refused.
@@ -578,12 +613,12 @@ To go back: `LOCAL` (or no line) and a restart; the store keeps its users, their
 
 ## The payment methods managed from the head office (3.12.0, ZEN)
 
-Only for a network that wants it, and **hidden by default**: two lines give it to a customer, `paymentmethod.enabled=true` in the head
-office's outside file and `ownership.payment-methods=HEAD_OFFICE` in the file of each store that must follow. Without the first one the
-head office shows nothing of it and sends nothing; a store without the second one changes nothing. In `configs/customers` only
-ParaFendri's two files have them (3.13.0): **ZEN does not receive this function until it is decided**. Follow this order; do not write the line on every store at once.
+Only for a network that wants it. The head office shows the page without a line since 3.14.0 (`paymentmethod.enabled=false` hides it; before, it
+needed `paymentmethod.enabled=true`) and sends nothing before the list is validated. `ownership.payment-methods=HEAD_OFFICE` in its file makes a
+store follow; a store without it changes nothing. In `configs/customers` only ParaFendri's store has it (3.13.0). Follow this order; do not write
+the line on every store at once.
 
-1. **Prepare the head office** (3.12.0, script and WAR): write `paymentmethod.enabled=true` in its outside file and restart it. **Users
+1. **Prepare the head office** (script and WAR; before 3.14.0, `paymentmethod.enabled=true` in its outside file) and restart it. **Users
    already signed in must sign out and in again to see the new menu.** In Paramètres › Modes de paiement: create or correct every
    method, its code, its accepted tickets and its settings (cash limit, validity of a return voucher...).
 2. **Compare the codes with Business Central.** Each code must be written exactly as Business Central knows it: the closing's export
@@ -620,14 +655,15 @@ To know:
   method off and create another one with another code.
 - **Before changing the code of an added method, every store that follows must be at 3.14.0.** An older one does not know old codes: it creates a second
   method and switches the first one off. The confirmation names these stores.
-- **A store that keeps its own payment methods but receives the head office's conventions** keeps the old code. When a convention names the
-  method, add the old code to it for these stores (the confirmation names them): a convention may hold both.
+- **A store that keeps its own payment methods but receives the head office's conventions** keeps the old code. 3.14.0: a convention that names
+  the method keeps both codes by itself (the confirmation names these stores), unless the old code becomes another method's. A code changed before
+  3.14.0: add the old one to the convention by hand.
 - **ParaFendri's B2C store**: `erp.parafendri.b2c-payment-classes` names the codes of its methods Aramex and Glovo. Nothing changes this line by
   itself. When the headoffice changes one of these codes, change the line in the store's file and restart the store **the same day, before it
   sells**. Otherwise its B2C tickets leave for Business Central without `creditSale` and `partnerOrderNo`, and no error says it.
 - **A backup of the head office from before a code change**, put back: see "Known limit" in `docs/modules/payment-methods-head-office.md`
   before it is connected to its stores again.
-- **`paymentmethod.enabled` removed at the head office while stores still follow**: they keep their methods and sell; their page is read
+- **`paymentmethod.enabled=false` at the head office while stores still follow** (before 3.14.0, the line removed too): they keep their methods and sell; their page is read
   only and says why. Write `LOCAL` in each of them to let it decide again.
 - **A store older than 3.12.0** ignores the list. A store of 3.12.0 that decides itself tells nothing of its codes: the page of
   the head office knows a store's codes only once it follows.
@@ -647,9 +683,8 @@ The progressive promotion, the fixed amount per piece and the linked offers (`do
   promotion nor a linked offer, and it would take an amount per piece once for the line. Its code goes to it as removed; the page of the
   promotion's stores names the stores that do not receive it; the store gets it by itself at its first heartbeat after its
   upgrade. Upgrade the headoffice first, as always.
-- **They are hidden until `promotion.new-offers.enabled=true`** in the outside file, on a headoffice and on a store alike (absent or
-  empty: hidden, never a stop at the start). The delivery of 3.12.0 changes no file: a customer gets these offers the day the line is
-  added and the application restarted, on the installation that manages the promotions. Off, a promotion of these kinds cannot
+- **Until 3.13.1 they are hidden without `promotion.new-offers.enabled=true`** in the outside file, on a headoffice and on a store alike. **From 3.14.0
+  they are shown without a line, and `promotion.new-offers.enabled=false` hides them**, on the installation that manages the promotions. Off, a promotion of these kinds cannot
   be created nor changed there (400 `PROMOTION_NEW_OFFERS_OFF`), only deactivated or deleted. The line changes no price: the POS
   applies the ones that exist, and a store takes the ones of its headoffice, whatever its own line says. The right
   `till:return-with-gift` is given all the same.

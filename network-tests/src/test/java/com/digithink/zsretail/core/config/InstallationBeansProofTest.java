@@ -86,6 +86,10 @@ import com.digithink.zsretail.support.Installations;
  * <p>
  * 3.14.0, storejobs.enabled: the ERP jobs of the stores (HoStoreJobs, HoStoreJobActions, HoStoreJobHistory, HoStoreJobAPI) decided by
  * it (STORE_JOBS), in the new shape "head office, ERP jobs of the stores on" only.
+ * <p>
+ * 3.14.0, on without a line: paymentmethod.enabled, storesettings.enabled and seller.enabled at a head office. Every head office's line
+ * gained their ten beans and core's two APIs of the payment methods (PAYMENT_METHOD_PAGES); ParaFendri's had them all. The three
+ * shapes "... on" are now "... off". No store's line changed.
  */
 class InstallationBeansProofTest {
 
@@ -343,9 +347,9 @@ class InstallationBeansProofTest {
 		environments.put("store, conventions on", conventionStore);
 		environments.put("head office, conventions on", headOffice("convention.enabled=true"));
 		environments.put("head office, discounts per item on", headOffice("itemdiscount.enabled=true")); // 3.12.0
-		environments.put("head office, payment methods on", headOffice("paymentmethod.enabled=true")); // 3.12.0
-		environments.put("head office, settings of the stores on", headOffice("storesettings.enabled=true")); // 3.12.0
-		environments.put("head office, sellers of the stores on", headOffice("seller.enabled=true")); // 3.12.0
+		environments.put("head office, payment methods off", headOffice("paymentmethod.enabled=false")); // 3.14.0: on without the line
+		environments.put("head office, settings of the stores off", headOffice("storesettings.enabled=false"));
+		environments.put("head office, sellers of the stores off", headOffice("seller.enabled=false"));
 		environments.put("head office, company information of the stores on", headOffice("companyinfo.enabled=true")); // 3.13.0
 		environments.put("head office, ERP jobs of the stores on", headOffice("storejobs.enabled=true")); // 3.14.0
 		MockEnvironment sellersStore = Installations.type("store");

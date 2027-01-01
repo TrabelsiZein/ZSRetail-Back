@@ -10,9 +10,10 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * 3.14.0: the codes a payment method without a fixed type had before at the head office (payment_method.old_codes, a JSON list, the
- * oldest first). Its stores know such a method by its code only: with these a store finds its own row again and gives it the
- * new code. Written by a head office only (HoPaymentMethods); a store has none.
+ * 3.14.0: the codes a payment method had before at the head office (payment_method.old_codes, a JSON list, the oldest first). Its
+ * stores know a method without a fixed type by its code only: with these a store finds its own row again and gives it the new
+ * code. A fixed method's are not sent (its type says it): they tell the head office what a code kept in a convention means.
+ * Written by a head office only (HoPaymentMethods); a store has none.
  */
 public final class PaymentMethodOldCodes {
 

@@ -26,14 +26,9 @@ public final class PaymentMethodStores {
 		return active(store) && follows(store) && !Store.versionAtLeast(store.getAppVersion(), OLD_CODES_FROM_VERSION);
 	}
 
-	/** It manages its own payment methods (one before 3.12.0 too), so it keeps the code it has. */
+	/** It manages its own payment methods (one before 3.12.0 too), so it keeps the code it has: the conventions keep it too. */
 	public static boolean managesItsOwn(Store store) {
 		return active(store) && !follows(store);
-	}
-
-	/** The same, and its conventions are the head office's (they come with the promotions): they name the new code there. */
-	static boolean managesItsOwnWithConventions(Store store) {
-		return managesItsOwn(store) && DataOwner.HEAD_OFFICE.name().equals(store.getOwnerPromotions());
 	}
 
 	/** "M1 · Tunis, M2": the stores of this kind, by code; empty: none. */

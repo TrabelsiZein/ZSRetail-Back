@@ -498,11 +498,11 @@ public class ZZDataInitializer {
 	static final Set<String> HEAD_OFFICE_STORE_ORDER_PERMISSIONS = new HashSet<>(
 			Arrays.asList("read:admin-headoffice-store-orders", "write:admin-headoffice-store-orders"));
 
-	/** 3.12.0 (ZEN), a head office with paymentmethod.enabled=true: the payment methods of its stores, read and changed. */
+	/** 3.12.0 (ZEN), a head office without paymentmethod.enabled=false: the payment methods of its stores, read and changed. */
 	static final Set<String> HEAD_OFFICE_PAYMENT_METHOD_PERMISSIONS = new HashSet<>(
 			Arrays.asList("read:admin-headoffice-payment-methods", PaymentMethodService.WRITE_PERMISSION));
 
-	/** 3.12.0 (ZEN), a head office with storesettings.enabled=true: the page "Réglages des magasins". */
+	/** 3.12.0 (ZEN), a head office without storesettings.enabled=false: the page "Réglages des magasins". */
 	public static final String STORE_SETTINGS_READ_PERMISSION = "read:admin-headoffice-store-settings";
 
 	/** 3.12.0 (ZEN): changing a setting of the stores, sending it again. */

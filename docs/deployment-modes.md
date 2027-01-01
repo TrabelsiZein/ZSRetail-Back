@@ -86,8 +86,13 @@ read as `communication.enabled`. `false` in core's `application.properties`; an 
 one WARN line, never a refused start. On, the startup summary adds `conventions on`. No customer file names it.
 
 **New promotion offers** (3.12.0, `docs/modules/promotion.md`, "The switch of the new offers"): `promotion.new-offers.enabled`,
-read as `convention.enabled`, a store and a headoffice alike, `false` in core's `application.properties`. On, the startup
-summary adds `new promotion offers on`. No customer file names it yet.
+a store and a headoffice alike. 3.14.0: on, in core's `application.properties` and when the line is absent or empty; `false` hides them;
+any other value hides them with one WARN line, never a refused start. On, the startup summary adds `new promotion offers on`.
+
+**On without a line since 3.14.0**: the new promotion offers, everywhere; `paymentmethod.enabled`, `storesettings.enabled` and
+`seller.enabled`, **at a headoffice only**. `false` hides each of them: removing the line does not. A store's own lines are as before:
+`seller.enabled` off, `ownership.payment-methods` and `ownership.sellers` `LOCAL` when absent. `user.enabled`, `companyinfo.enabled`,
+`storejobs.enabled`, `itemdiscount.enabled` and `convention.enabled` are off when absent.
 
 **Communication module** (3.3.0, `docs/modules/communication.md`): `communication.enabled`, a store and a head office
 alike. `false` in core's `application.properties`; an installation turns it on with `communication.enabled=true` in its
@@ -452,8 +457,8 @@ the "Connect a store" procedure: `docs/modules/head-office.md`, "Head office lin
   - `warrantyEnabled` (3.3.0, last field): `true` on a store with `warranty.enabled=true`; the frontend shows the Warranties page only then (a missing field reads as `false`; `docs/modules/warranties.md`).
   - `eventLogEnabled` (3.4.0): `true` on a store with `eventlog.enabled=true`, the event log is written (a missing field reads as `false`; `docs/modules/event-log.md`).
   - `conventionEnabled` (3.6.0): `true` with `convention.enabled=true`, on a store and on a head office alike (a missing field reads as `false`; `docs/roadmap/conventions.md`).
-  - `promotionNewOffers` (3.12.0): `true` with `promotion.new-offers.enabled=true`, on a store and on a headoffice alike (a missing field reads as `false`; `docs/modules/promotion.md`).
-  - `paymentMethodEnabled` (3.12.0): `true` on a head office with `paymentmethod.enabled=true`; always `false` on a store (a missing field reads as `false`; `docs/modules/payment-methods-head-office.md`).
+  - `promotionNewOffers` (3.12.0): `true` unless `promotion.new-offers.enabled=false` (3.14.0), on a store and on a headoffice alike (a missing field reads as `false`; `docs/modules/promotion.md`).
+  - `paymentMethodEnabled` (3.12.0): `true` on a head office unless `paymentmethod.enabled=false` (3.14.0); always `false` on a store (a missing field reads as `false`; `docs/modules/payment-methods-head-office.md`).
   - `erpInvoiceNow` (3.6.0, ParaFendri step 3, last field): `true` on a store whose ERP connector posts tickets whole and makes their invoices (`WHOLE_TICKET_EXPORT`: `POST /sales-header/{id}/invoice-now`, `GET .../erp-invoice-pdf`); `false` for EMTOP, no ERP and a head office (a missing field reads as `false`).
 - **Frontend store** (`store/app-config/index.js`, task 0.5): state `nodeType` (default `'STORE'`), `ownership` (default `{}`), `salesUpstreams` (default `[]`). Getters `nodeType`, `ownerOf(domain)` (owner name, `null` when unknown) and `salesUpstreams`. Defaults when talking to an older backend, or when the call fails: a missing or unknown `nodeType` gives `'STORE'`, a missing or non-object `ownership` gives `{}`, a missing or non-array `salesUpstreams` gives `[]`. No component, route or menu reads them yet.
 
@@ -492,11 +497,11 @@ own questions stay `@ConditionalOnErpAbility` and `@ConditionalOnErpConnector` (
 | `COPIES_FROM_HEAD_OFFICE` | A linked store with at least one domain owned by the head office: it pulls the copies down. | 3 |
 | `CATALOGUE_FROM_HEAD_OFFICE` | A linked store whose catalogue and selling prices are the head office's. | 5 |
 | `PROMOTIONS_FROM_HEAD_OFFICE` | A linked store whose promotions are the head office's. | 1 |
-| `PAYMENT_METHOD` | 3.12.0: a head office that manages the payment methods of its stores (`paymentmethod.enabled=true`, `modules/payment-methods-head-office.md`). | 4 |
-| `STORE_SETTINGS` | 3.12.0: a head office that sends settings to its stores (`storesettings.enabled=true`, `modules/store-settings.md`). | 2 |
+| `PAYMENT_METHOD` | 3.12.0: a head office that manages the payment methods of its stores (unless `paymentmethod.enabled=false`, `modules/payment-methods-head-office.md`). | 4 |
+| `STORE_SETTINGS` | 3.12.0: a head office that sends settings to its stores (unless `storesettings.enabled=false`, `modules/store-settings.md`). | 2 |
 | `COMPANY_INFO` | 3.13.0: a head office that sends the company information of its stores (`companyinfo.enabled=true`, `modules/store-company-info.md`). | 2 |
 | `STORE_JOBS` | 3.14.0: a headoffice that sees and changes the ERP jobs of its stores (`storejobs.enabled=true`, `modules/store-jobs.md`). | 4 |
-| `HEAD_OFFICE_SELLERS` | 3.12.0: a headoffice that manages the sellers of its stores (`seller.enabled=true` there, `modules/sellers.md`). | 3 |
+| `HEAD_OFFICE_SELLERS` | 3.12.0: a headoffice that manages the sellers of its stores (unless `seller.enabled=false` there, `modules/sellers.md`). | 3 |
 | `SELLERS_FROM_HEAD_OFFICE` | 3.12.0: a linked store whose sellers are the headoffice's (`modules/sellers.md`). | 3 |
 | `HEAD_OFFICE_USERS` | 3.13.0: a headoffice that manages the users and the roles of its stores (`user.enabled=true`, `modules/store-users.md`). | 4 |
 | `USERS_FROM_HEAD_OFFICE` | 3.13.0: a linked store whose users and roles are the headoffice's (`modules/store-users.md`). | 5 |

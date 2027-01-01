@@ -2110,7 +2110,8 @@ down compares a convention outside a transaction). `core.convention.ConventionPa
   index `ix_ho_ticket_payment_method` (`payment_method_code`), at most 500, never a GROUP BY over the payments (3.4M
   rows at ZEN). 3.14.0: a code a method of the head office had before (`payment-methods-head-office.md`, "The old codes") is that
   method, never a `STORES` row. It is left out, unless an active store manages its own payment methods: such a store still has the
-  old code, so the row is there as `OLD_CODE`, `name` the method's, shown "ancien code de ...". A convention may hold both codes.
+  old code, so the row is there as `OLD_CODE`, `name` the method's, shown "ancien code de ...". A convention may hold both codes: the
+  head office keeps the old one by itself when the code changes, while such a store exists ("Both codes in a convention", same file).
   The parameter is cast to `varchar(255)`, the column's type, so the index is sought, not scanned. The
   index: in the 3.6.0 script (guarded by its table, its column and its name) and in `HoTicketPayment`'s `@Index`.
 - **A typed code** (head office only, Zein's decision: a new customer has no ticket yet): the form adds any code typed
@@ -2145,7 +2146,7 @@ method is read; the first one not listed refuses the whole ticket:
 - Returns, limits, the Relevé and loyalty are unchanged; no new event (the refused sale is the refusals' of before).
 - **A renamed code**: the list holds codes. A store admin who changes a payment method's code (`ESP` to `CASH`) leaves
   every convention listing the old code refusing that method until the convention's list is corrected (at the head
-  office for its conventions). Choose the codes once; the head office's form shows the stores' codes it has seen.
+  office for its conventions); a code changed by the head office is followed by its conventions. Choose the codes once; the head office's form shows the stores' codes it has seen.
 
 **The till** (`Payment.vue`, `src/libs/convention-card.js`): the till card's answer (`GET /conventions/till-card`, C1)
 gains `acceptedPaymentMethodCodes` (sorted; empty: every method), kept on the card (`cardOf`).

@@ -104,23 +104,24 @@ import com.digithink.zsretail.erp.api.ErpAbility;
  * Discounts per item (3.12.0): {@code itemdiscount.enabled}, as convention.enabled but read on a head office only
  * ({@link #isItemDiscountSet}). It hides their management, never their price.
  * <p>
- * Payment methods managed from the head office (3.12.0): {@code paymentmethod.enabled}, as itemdiscount.enabled, a head office
- * only ({@link #isPaymentMethodSet}). Off: nothing of it is shown, answered, announced nor sent.
+ * Payment methods managed from the head office (3.12.0): {@code paymentmethod.enabled}, a head office only
+ * ({@link #isPaymentMethodSet}). 3.14.0: on when absent or blank. Off: nothing of it is shown, answered, announced nor sent.
  * <p>
  * Settings sent to the stores (3.12.0): {@code storesettings.enabled}, the same ({@link #isStoreSettingsSet}).
  * <p>
- * Company information sent to the stores (3.13.0): {@code companyinfo.enabled}, the same ({@link #isCompanyInfoSet}).
+ * Company information sent to the stores (3.13.0): {@code companyinfo.enabled}, as itemdiscount.enabled: off when absent
+ * ({@link #isCompanyInfoSet}).
  * <p>
- * ERP jobs of the stores seen and changed from the head office (3.14.0): {@code storejobs.enabled}, the same
+ * ERP jobs of the stores seen and changed from the head office (3.14.0): {@code storejobs.enabled}, as companyinfo.enabled
  * ({@link #isStoreJobsSet}).
  * <p>
- * Sellers (3.7.0): {@code seller.enabled}, on a store its sellers module ({@link #isSellerSet}); on a head office, since 3.12.0,
- * the sellers managed there for its stores ({@link #isHeadOfficeSellersSet}).
+ * Sellers (3.7.0): {@code seller.enabled}, on a store its sellers module, off when absent ({@link #isSellerSet}); on a head office,
+ * since 3.12.0, the sellers managed there for its stores, on when absent since 3.14.0 ({@link #isHeadOfficeSellersSet}).
  * <p>
  * 3.13.0: {@code user.enabled}, a head office that manages the users and the roles of its stores ({@link #isHeadOfficeUsersSet}).
  * <p>
- * The new promotion offers (3.12.0): {@code promotion.new-offers.enabled}, as convention.enabled, a store and a head office
- * alike ({@link #isPromotionNewOffersSet}). It hides their management, never their price.
+ * The new promotion offers (3.12.0): {@code promotion.new-offers.enabled}, a store and a head office alike; 3.14.0: on when absent
+ * or blank ({@link #isPromotionNewOffersSet}). It hides their management, never their price.
  */
 public final class NodeOwnership {
 
@@ -195,19 +196,19 @@ public final class NodeOwnership {
 	public static final String CONVENTION_KEY = "convention.enabled";
 	/** 3.12.0: the management of the discounts per item, a head office only (true), or off (false, absent or blank). */
 	public static final String ITEM_DISCOUNT_KEY = "itemdiscount.enabled";
-	/** 3.12.0: a head office that manages the payment methods of its stores (true), or not (false, absent or blank). */
+	/** 3.12.0: a head office that manages the payment methods of its stores (true; 3.14.0: also absent or blank), or not (false). */
 	public static final String PAYMENT_METHOD_KEY = "paymentmethod.enabled";
-	/** 3.12.0: a head office that sends settings to its stores (true), or not (false, absent or blank). */
+	/** 3.12.0: a head office that sends settings to its stores (true; 3.14.0: also absent or blank), or not (false). */
 	public static final String STORE_SETTINGS_KEY = "storesettings.enabled";
 	/** 3.13.0: a head office that sends company information to its stores (true), or not (false, absent or blank). */
 	public static final String COMPANY_INFO_KEY = "companyinfo.enabled";
 	/** 3.14.0: a head office that sees and changes the ERP jobs of its stores (true), or not (false, absent or blank). */
 	public static final String STORE_JOBS_KEY = "storejobs.enabled";
-	/** 3.12.0: the new promotion offers may be created and changed here (true), or not (false, absent or blank: the default). */
+	/** 3.12.0: the new promotion offers may be created and changed here (true; 3.14.0: also absent or blank), or not (false). */
 	public static final String PROMOTION_NEW_OFFERS_KEY = "promotion.new-offers.enabled";
 	/**
 	 * 3.7.0: the sellers module ("conseillers de vente") is on (true) or off (false, absent or blank); 3.12.0, on a head office: it
-	 * manages the sellers of its stores.
+	 * manages the sellers of its stores (3.14.0: also absent or blank there).
 	 */
 	public static final String SELLER_KEY = "seller.enabled";
 	/** 3.13.0: a head office that manages the users and the roles of its stores (true), or not (false, absent or blank). */
@@ -618,17 +619,17 @@ public final class NodeOwnership {
 	}
 
 	/**
-	 * 3.12.0: promotion.new-offers.enabled, read as {@link #isConventionSet}, a store and a head office alike: the progressive
-	 * promotion, the linked offers and the amount per piece may be created and changed here (docs/modules/promotion.md, "The
+	 * 3.12.0: promotion.new-offers.enabled, a store and a head office alike, trimmed and case-insensitive. 3.14.0: absent or blank:
+	 * true; "false" hides them; any other value is one WARN and they are hidden, never a startup stop. The progressive promotion, the linked offers and the amount per piece may be created and changed here (docs/modules/promotion.md, "The
 	 * switch of the new offers"). Read by the save and by GET /config only: never by a price, a sale, a return nor a copy received.
 	 */
 	public static boolean isPromotionNewOffersSet(PropertyResolver env) {
 		String raw = env.getProperty(PROMOTION_NEW_OFFERS_KEY);
 		String value = raw == null ? "" : raw.trim();
-		if (value.isEmpty() || "false".equalsIgnoreCase(value)) {
+		if ("false".equalsIgnoreCase(value)) {
 			return false;
 		}
-		if ("true".equalsIgnoreCase(value)) {
+		if (value.isEmpty() || "true".equalsIgnoreCase(value)) {
 			return true;
 		}
 		if (PROMOTION_NEW_OFFERS_WARNED.add(raw)) {
@@ -674,7 +675,7 @@ public final class NodeOwnership {
 
 	/**
 	 * 3.12.0 (ZEN), the payment methods managed from the head office (docs/modules/payment-methods-head-office.md, "The switch
-	 * paymentmethod.enabled"): trimmed and case-insensitive. Absent or blank: false. Any value other than true or false is one
+	 * paymentmethod.enabled"): trimmed and case-insensitive. Absent or blank: true since 3.14.0. Any value other than true or false is one
 	 * WARN naming the key and the management off, never a startup stop. A store never reads it: false there. Also used by
 	 * {@link Installation#PAYMENT_METHOD} and {@link Installation#PAYMENT_METHOD_PAGES}.
 	 */
@@ -684,10 +685,10 @@ public final class NodeOwnership {
 		}
 		String raw = env.getProperty(PAYMENT_METHOD_KEY);
 		String value = raw == null ? "" : raw.trim();
-		if (value.isEmpty() || "false".equalsIgnoreCase(value)) {
+		if ("false".equalsIgnoreCase(value)) {
 			return false;
 		}
-		if ("true".equalsIgnoreCase(value)) {
+		if (value.isEmpty() || "true".equalsIgnoreCase(value)) {
 			return true;
 		}
 		if (PAYMENT_METHOD_WARNED.add(raw)) {
@@ -710,10 +711,10 @@ public final class NodeOwnership {
 		}
 		String raw = env.getProperty(STORE_SETTINGS_KEY);
 		String value = raw == null ? "" : raw.trim();
-		if (value.isEmpty() || "false".equalsIgnoreCase(value)) {
+		if ("false".equalsIgnoreCase(value)) {
 			return false;
 		}
-		if ("true".equalsIgnoreCase(value)) {
+		if (value.isEmpty() || "true".equalsIgnoreCase(value)) {
 			return true;
 		}
 		if (STORE_SETTINGS_WARNED.add(raw)) {
@@ -728,7 +729,7 @@ public final class NodeOwnership {
 
 	/**
 	 * 3.13.0, the company information sent to the stores (docs/modules/store-company-info.md): read as
-	 * {@link #isStoreSettingsSet}. A store never reads it: false there. Also used by {@link Installation#COMPANY_INFO}.
+	 * {@link #isItemDiscountSet}, off when absent. A store never reads it: false there. Also used by {@link Installation#COMPANY_INFO}.
 	 */
 	public static boolean isCompanyInfoSet(PropertyResolver env) {
 		if (nodeTypeOf(env) != NodeType.HEAD_OFFICE) {
@@ -753,8 +754,8 @@ public final class NodeOwnership {
 	private static final Set<String> COMPANY_INFO_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
 	/**
-	 * 3.14.0, the ERP jobs of the stores (docs/modules/store-jobs.md): read as {@link #isStoreSettingsSet}. A store never reads it:
-	 * false there. Also used by {@link Installation#STORE_JOBS}.
+	 * 3.14.0, the ERP jobs of the stores (docs/modules/store-jobs.md): read as {@link #isItemDiscountSet}, off when absent. A store never
+	 * reads it: false there. Also used by {@link Installation#STORE_JOBS}.
 	 */
 	public static boolean isStoreJobsSet(PropertyResolver env) {
 		String raw = env.getProperty(STORE_JOBS_KEY);
@@ -776,8 +777,8 @@ public final class NodeOwnership {
 	private static final Set<String> STORE_JOBS_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
 	/**
-	 * 3.7.0, sellers (docs/modules/sellers.md): seller.enabled, trimmed and case-insensitive. Absent or blank: false (the
-	 * module does nothing). Any value other than true or false is one WARN naming the key and the module off. Never a startup
+	 * 3.7.0, sellers (docs/modules/sellers.md): seller.enabled, trimmed and case-insensitive. Absent or blank: false on a store (the
+	 * module does nothing: it would add the sellers to the till). Any value other than true or false is one WARN naming the key and the module off. Never a startup
 	 * stop. False on a head office, which never sells: there the key is {@link #isHeadOfficeSellersSet}'s. Also used by
 	 * {@link Installation#SELLER}.
 	 */
@@ -787,17 +788,21 @@ public final class NodeOwnership {
 
 	/**
 	 * 3.12.0 (ZEN): a head office that manages the sellers of its stores (docs/modules/sellers.md, "Sellers from the headoffice"):
-	 * seller.enabled=true there; until 3.11.0 the line did nothing on a head office. False on a store. Also used by
+	 * seller.enabled there; until 3.11.0 the line did nothing on a head office. 3.14.0: absent or blank is true there. False on a store. Also used by
 	 * {@link Installation#HEAD_OFFICE_SELLERS}.
 	 */
 	public static boolean isHeadOfficeSellersSet(PropertyResolver env) {
 		return isSellerKeyTrue(env) && nodeTypeOf(env) == NodeType.HEAD_OFFICE;
 	}
 
+	/** The line as written; without one (absent or blank): on at a head office only, a store is never given sellers by itself. */
 	private static boolean isSellerKeyTrue(PropertyResolver env) {
 		String raw = env.getProperty(SELLER_KEY);
 		String value = raw == null ? "" : raw.trim();
-		if (value.isEmpty() || "false".equalsIgnoreCase(value)) {
+		if (value.isEmpty()) {
+			return nodeTypeOf(env) == NodeType.HEAD_OFFICE;
+		}
+		if ("false".equalsIgnoreCase(value)) {
 			return false;
 		}
 		if (!"true".equalsIgnoreCase(value)) {

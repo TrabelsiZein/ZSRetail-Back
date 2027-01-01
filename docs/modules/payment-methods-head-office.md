@@ -3,19 +3,19 @@
 A head office sets the payment methods once; its stores receive the whole list and only consult it. A store without the
 setting decides itself, exactly as before.
 
-**Two lines give it to a customer**, each in its installation's outside file:
+**The head office shows it by itself since 3.14.0; a store follows with one line** in its outside file:
 
 | Where | Line | Without it |
 |---|---|---|
-| The head office | `paymentmethod.enabled=true` | Nothing of it is shown at the head office, nothing is sent |
+| The head office | none; `paymentmethod.enabled=false` hides it | The page is shown; nothing is sent before the list is validated |
 | Each store that must follow | `ownership.payment-methods=HEAD_OFFICE` | The store decides itself |
 
 Then the users already signed in at the head office sign out and in again: a session keeps the rights, so the menu, it was opened with.
-No committed file of a customer has either line today; ZEN receives them when it is decided. The order to follow: `docs/deploy-note.md`.
+The order to follow: `docs/deploy-note.md`.
 
 ## The switch paymentmethod.enabled (a head office)
 
-`true` or `false`; absent or blank: off; another value: off with one WARN naming the key, never a refused start. A store never reads
+`true` or `false`; absent or blank: on since 3.14.0 (off before); another value: off with one WARN naming the key, never a refused start. A store never reads
 it. The questions for a bean: `Installation.PAYMENT_METHOD` (the head office's own classes) and `PAYMENT_METHOD_PAGES` (core's
 `PaymentMethodAPI` and `AcceptedTicketAPI`: every store, and a head office with the switch); for the code:
 `ApplicationModeService.isPaymentMethodEnabled()`; for the front: `GET /config`, `paymentMethodEnabled` (getter
@@ -74,13 +74,15 @@ it in `HoPaymentMethods.write`; a save of one of the four settings by General se
 (`GeneralSetupChangeListener.changing`), so the two never wait for each other.
 
 After a code change the conventions that name the old code name the new one, in the same transaction (`ConventionMethodCodes`), and
-their stores receive them. The answer is the method with `conventionsChanged`, their number.
+their stores receive them. 3.14.0: they **keep the old code beside it** while an active store manages its own payment methods ("The old
+codes" below). The answer is the method with `conventionsChanged`, their number.
 
 ### The old codes (3.14.0)
 
 A store knows a method without a fixed type by its code only. So the head office keeps every code such a method had
 (`payment_method.old_codes`, a JSON list, the oldest first; `PaymentMethodOldCodes`) and sends them with the list: each store finds its own
-row and gives it the new code. The 8 fixed methods have none: a store finds them by their type.
+row and gives it the new code. The old codes of the 8 fixed methods are kept too, but never sent nor reserved: a store finds these methods by their type. They tell
+what an old code left in a convention means.
 
 - **The old code is always kept**, before the validation too: each store has its own `TICKET_RESTAURANT` from its first start, whatever the
   head office did before it validated.
@@ -96,8 +98,15 @@ row and gives it the new code. The 8 fixed methods have none: a store finds them
 
 - `olderStores`: the active stores that follow the head office and are older than 3.14.0 (a method without a fixed type only). They do not know old
   codes: they create a second method and switch the first one off. Update them first. Updated later, such a store keeps its second method;
-- `ownStores`, only when a convention follows the new code: the active stores that manage their own payment methods and receive the head office's
-  conventions. They keep the old code: add it to the conventions concerned. A convention may hold both codes.
+- `ownStores`, only when a convention follows the new code: the active stores that manage their own payment methods. They keep the old code, so
+  **the conventions keep both codes** and accept the method everywhere. Said for information: there is nothing to do.
+
+**Both codes in a convention** (`ConventionMethodCodes.follow`, `oldKept`), of a fixed method and of an added one, after as many changes as there are:
+
+- only while an active store manages its own payment methods; otherwise the new code replaces the old one, as before;
+- **never an old code that is now another method's** (two codes exchanged, a code taken later, a method created with it): the convention would
+  accept that other method. The old code is then replaced by the present code of the method that had it, so the list is never left empty;
+- a store that follows accepts the right method with both: it replaces the old code when it receives the list, or has no method of that code.
 
 **Known limit.** A backup of the head office from before a code change, put back: the head office has the old code again and no memory of the
 new one. The stores that received the new code do not find it: they create a second method and switch the first one off. After such a
@@ -106,7 +115,7 @@ restore, keep the head office off the stores' network, change the code again to 
 Another one: the Excel file of the tickets (`list-exports.md`) has a column for each code found in the tickets, so an old code and the new one are two columns.
 
 Rights: `read:admin-headoffice-payment-methods` (the page, the accepted tickets), `write:admin-payment-methods` (every change); given to
-the head office's ADMIN at a start with `paymentmethod.enabled=true` only.
+the head office's ADMIN at each start, unless `paymentmethod.enabled=false`.
 
 ## The list for the stores
 
@@ -206,7 +215,7 @@ written, the store keeps its own list and asks again **at each heartbeat**. Unti
 `GET /payment-method/head-office-state` (a store with `HEAD_OFFICE` only; any user):
 `{state, version, receivedAt, reason, details}`, with `state` one of `RECEIVED`, `WAITING` (not received yet), `REFUSED` (then `reason` and
 `details`), `ERROR` (a technical error: `TECHNICAL_ERROR` and its details), `HEAD_OFFICE_NOT_READY` (the list is not validated, or the
-head office is older), `HEAD_OFFICE_OFF` (the head office does not manage them: `paymentmethod.enabled` is not `true` there).
+head office is older), `HEAD_OFFICE_OFF` (the head office does not manage them: `paymentmethod.enabled=false` there, or no such line before 3.14.0).
 
 ## The state of each store, at the head office
 
@@ -274,7 +283,7 @@ save that changes nothing writes nothing. A change made by a script on the table
 ## The screens (front)
 
 One page for three cases, `PaymentMethodsManagement.vue` and `PaymentMethodTickets.vue`; the words in `libs/ho-payment-methods.js`, the
-texts in `admin.hoPaymentMethods`; at a head office only with `paymentmethod.enabled=true` (`hoPaymentMethodsShown`: the menu and the
+texts in `admin.hoPaymentMethods`; at a head office unless `paymentmethod.enabled=false` (`hoPaymentMethodsShown`: the menu and the
 search by `meta.paymentMethods`, the routes by `byPaymentMethods`, the Stores page); `tools/ho-payment-methods-check.mjs` draws every case and compares the names with this back end.
 
 - **Head office**: Paramètres › Modes de paiement (`/headoffice/settings/payment-methods`). The state at the top

@@ -7,8 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
 
 /**
- * 3.12.0: promotion.new-offers.enabled, a store and a head office alike. Absent, blank or false: off. True, trimmed and in any
- * case: on. Any other value: off with one WARN, never a refused start.
+ * 3.12.0: promotion.new-offers.enabled, a store and a head office alike. Absent or blank: on since 3.14.0; true, trimmed
+ * and in any case: on. False, and any other value: off, the latter with one WARN, never a refused start.
  */
 class PromotionNewOffersKeyTest {
 
@@ -25,12 +25,14 @@ class PromotionNewOffersKeyTest {
 	}
 
 	@Test
-	@DisplayName("True only (trimmed, any case); no line, blank, false or a wrong value: off, the start goes on")
+	@DisplayName("On with true (trimmed, any case); 3.14.0: without the line or blank too; off with false or a wrong value, the start goes on")
 	void values() {
 		check(true, "true");
 		check(true, " True ");
-		check(false, null);
-		for (String off : new String[] { "", "  ", " FALSE ", "yes", "1", "ture" }) {
+		check(true, null);
+		check(true, "");
+		check(true, "  ");
+		for (String off : new String[] { "false", " FALSE ", "yes", "1", "ture" }) {
 			check(false, off);
 		}
 	}

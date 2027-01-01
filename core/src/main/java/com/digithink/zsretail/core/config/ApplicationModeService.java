@@ -94,10 +94,10 @@ public class ApplicationModeService {
 	/** 3.12.0: a head office with itemdiscount.enabled=true (NodeOwnership.isItemDiscountSet); false on a store. */
 	private boolean itemDiscountEnabled;
 
-	/** 3.12.0: a head office with paymentmethod.enabled=true (NodeOwnership.isPaymentMethodSet); false on a store. */
+	/** 3.12.0: a head office without paymentmethod.enabled=false (NodeOwnership.isPaymentMethodSet); false on a store. */
 	private boolean paymentMethodEnabled;
 
-	/** 3.12.0: a head office with storesettings.enabled=true (NodeOwnership.isStoreSettingsSet); false on a store. */
+	/** 3.12.0: a head office without storesettings.enabled=false (NodeOwnership.isStoreSettingsSet); false on a store. */
 	private boolean storeSettingsEnabled;
 
 	/** 3.13.0: a head office with companyinfo.enabled=true (NodeOwnership.isCompanyInfoSet); false on a store. */
@@ -106,13 +106,13 @@ public class ApplicationModeService {
 	/** 3.14.0: a head office with storejobs.enabled=true (NodeOwnership.isStoreJobsSet); false on a store. */
 	private boolean storeJobsEnabled;
 
-	/** 3.12.0: a head office with seller.enabled=true (NodeOwnership.isHeadOfficeSellersSet); false on a store. */
+	/** 3.12.0: a head office without seller.enabled=false (NodeOwnership.isHeadOfficeSellersSet); false on a store. */
 	private boolean headOfficeSellersEnabled;
 
 	/** 3.13.0: a head office with user.enabled=true (NodeOwnership.isHeadOfficeUsersSet); false on a store. */
 	private boolean headOfficeUsersEnabled;
 
-	/** 3.12.0: promotion.new-offers.enabled=true (NodeOwnership.isPromotionNewOffersSet), a store and a head office alike. */
+	/** 3.12.0: no promotion.new-offers.enabled=false (NodeOwnership.isPromotionNewOffersSet), a store and a head office alike. */
 	private boolean promotionNewOffersEnabled;
 
 	/** Fails the startup when node.type, ownership.* or sales.upstream holds an invalid value. */
@@ -268,14 +268,14 @@ public class ApplicationModeService {
 	}
 
 	/**
-	 * 3.12.0: paymentmethod.enabled=true on a head office: it manages the payment methods of its stores (the page, the API, the
+	 * 3.12.0: a head office without paymentmethod.enabled=false: it manages the payment methods of its stores (the page, the API, the
 	 * list for the stores). Not {@link #isPaymentMethodsOwnedByHeadOffice()}, a store's own question.
 	 */
 	public boolean isPaymentMethodEnabled() {
 		return paymentMethodEnabled;
 	}
 
-	/** 3.12.0: storesettings.enabled=true on a head office: it sends settings to its stores (the page, the API, the copies). */
+	/** 3.12.0: a head office without storesettings.enabled=false: it sends settings to its stores (the page, the API, the copies). */
 	public boolean isStoreSettingsEnabled() {
 		return storeSettingsEnabled;
 	}
@@ -290,7 +290,7 @@ public class ApplicationModeService {
 		return storeJobsEnabled;
 	}
 
-	/** 3.12.0: seller.enabled=true on a head office: it manages the sellers of its stores. A store asks {@link #isSellerEnabled}. */
+	/** 3.12.0: a head office without seller.enabled=false: it manages the sellers of its stores. A store asks {@link #isSellerEnabled}. */
 	public boolean isHeadOfficeSellersEnabled() {
 		return headOfficeSellersEnabled;
 	}
@@ -301,7 +301,7 @@ public class ApplicationModeService {
 	}
 
 	/**
-	 * 3.12.0: promotion.new-offers.enabled=true: the progressive promotion, the linked offers and the amount per piece may be
+	 * 3.12.0: true unless promotion.new-offers.enabled=false: the progressive promotion, the linked offers and the amount per piece may be
 	 * created and changed here (PromotionNewOffers). Never asked by a price, a sale, a return nor a copy received.
 	 */
 	public boolean isPromotionNewOffersEnabled() {

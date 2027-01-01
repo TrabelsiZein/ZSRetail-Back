@@ -31,6 +31,13 @@ The ERP jobs of the stores managed from the headoffice, and the Excel files of t
   Once the list is validated an old code is never given to another method (400 `OLD_CODE`, with the name of the method that had it). `CODE_LOCKED` is gone;
   the behaviour stays locked. The confirmation names the stores older than 3.14.0 and, when a convention follows, those that keep their own methods.
   At the headoffice an old code is still this method: the missing codes, the uses, the details of a session (one line), the convention form.
+- **Four functions are on without a configuration line** (`docs/deploy-note.md`, "Upgrade from 3.13.1 to 3.14.0"): at a headoffice only, `paymentmethod.enabled`,
+  `storesettings.enabled` and `seller.enabled` (the payment methods, the settings and the sellers of the stores); everywhere, `promotion.new-offers.enabled`.
+  `false` hides them; a wrong value too, with its WARN. Removing a line hides nothing any more. ADMIN receives the rights at the start. Nothing is sent to a store
+  before a list is validated or a value saved, and a store never follows by itself: its `seller.enabled` stays off, its two `ownership` lines `LOCAL`.
+- **A convention keeps the old code of a payment method beside the new one** when the headoffice changes it, while an active store manages its own payment methods, for
+  the fixed methods and the added ones: the method stays accepted there. Never an old code that is now another method's (two codes exchanged, a code taken later):
+  the convention then names the method that had it. `ownStores` of the confirmation is information only; it names every active store with its own methods.
 
 ### Enhancements
 - **Before the validation the headoffice is also told the methods switched off in its list and used in the stores** (`switchedOff` of `.../payment-methods/state`), with their payments.
@@ -59,6 +66,9 @@ The ERP jobs of the stores managed from the headoffice, and the Excel files of t
 - **A new store database plans the export of the tickets every hour**, as the two other exports: it was once a year, on 1 January, so turning it on
   sent nothing. Still off. The databases that exist keep their schedule.
 
+- **A setting of a function a store does not have is no refusal any more** (`SELLER_MODE` sent to a store without sellers): a list of its own, `absent`, in
+  `GET /admin/headoffice/store-settings/stores`; not counted, and the store's state does not look at it.
+
 ### DB script
 - `db/3.14.0/update.sql`: the version check (3.13.1 / 3.14.0), the `release-notes` section and `APP_VERSION` 3.14.0.
   Section `erp-waiting`: the filtered index `ix_sales_header_erp_waiting` (the tickets waiting for the ERP).
@@ -68,6 +78,8 @@ The ERP jobs of the stores managed from the headoffice, and the Excel files of t
 
 ### Config
 - `storejobs.enabled` (headoffice, false by default): the ERP jobs of the stores.
+- **On when absent or blank**: `paymentmethod.enabled`, `storesettings.enabled`, `seller.enabled` (a headoffice only) and `promotion.new-offers.enabled` (a
+  headoffice and a store); `false` hides. The files inside the WARs say `true`, except a store's `seller.enabled`, `false` as before.
 
 ### Build
 - Version 3.14.0 in every pom; the configuration keys record (`configuration-keys.txt`) says `app.version=3.14.0`.

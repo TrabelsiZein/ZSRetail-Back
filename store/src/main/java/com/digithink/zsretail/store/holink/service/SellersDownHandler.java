@@ -54,7 +54,7 @@ public class SellersDownHandler implements DownHandler {
 		RECEIVED, WAITING, REFUSED, ERROR,
 		/** The list is not validated at the head office, or the head office is older. */
 		HEAD_OFFICE_NOT_READY,
-		/** The head office does not manage the sellers (seller.enabled is not true there). */
+		/** The head office does not manage the sellers (seller.enabled is off there). */
 		HEAD_OFFICE_OFF
 	}
 
@@ -112,7 +112,7 @@ public class SellersDownHandler implements DownHandler {
 	public void announced(HeadOfficeHeartbeatAnswerDTO.Sellers told) {
 		if (told != null && told.isOff() && (answer == null || !answer.isOff())) {
 			log.warn("Head office link: this store has ownership.sellers=HEAD_OFFICE but its head office does not manage the sellers"
-					+ " (seller.enabled is not true there). The store keeps its own and sells with them; they cannot be changed here"
+					+ " (seller.enabled is off there). The store keeps its own and sells with them; they cannot be changed here"
 					+ " until one of the two lines is.");
 		}
 		answer = told;

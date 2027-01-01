@@ -87,7 +87,7 @@ public class PaymentMethod extends _BaseEntity {
 	private Boolean showSystemAmountAtCount;
 
 	/**
-	 * 3.14.0, a head office: the codes a method without a type had before (PaymentMethodOldCodes, a JSON list); null: none, and
+	 * 3.14.0, a head office: the codes the method had before (PaymentMethodOldCodes, a JSON list); null: none, and
 	 * always on a store. Not in the API: neither read nor written there.
 	 */
 	@JsonIgnore

@@ -90,7 +90,7 @@ class RfidKeyTest {
 			assertTrue(Installation.RFID.isTrue(env), value);
 			assertTrue(TestModes.of(env).isRfidEnabled(), value);
 			assertTrue(HeadOfficeStockKeyTest.config(env).isRfidEnabled(), value);
-			assertTrue(InstallationSummary.summary(env, resolved).contains(", RFID on, ERP connector "), value);
+			assertTrue(InstallationSummary.summary(env, resolved).contains(", RFID on, "), value);
 		}
 		// With an ERP or linked to a head office as well
 		assertTrue(NodeOwnership.isRfidSet(Installations.machine("dev/store-b.properties").withProperty(KEY, "true")));

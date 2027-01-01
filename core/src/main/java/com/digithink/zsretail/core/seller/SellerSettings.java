@@ -31,7 +31,7 @@ public final class SellerSettings {
 	public static final Set<String> ADMIN_PERMISSIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(READ, WRITE,
 			REPORT)));
 
-	/** 3.12.0 (ZEN), a head office with seller.enabled=true: the sellers of its stores, read; created, changed, validated. */
+	/** 3.12.0 (ZEN), a head office without seller.enabled=false: the sellers of its stores, read; created, changed, validated. */
 	public static final String HEAD_OFFICE_READ = "read:admin-headoffice-sellers";
 	public static final String HEAD_OFFICE_WRITE = "write:admin-headoffice-sellers";
 	public static final Set<String> HEAD_OFFICE_PERMISSIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(

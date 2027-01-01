@@ -10,7 +10,7 @@ B1 to B7 and the screens (front F1 to F5 and the report's page) are built.
    headoffice (`HEAD_OFFICE`): see "Sellers from the headoffice".
 2. The card numbers are `VND-` and six digits. The range is checked both ways: a seller card never takes a number
    another code of the till already holds, and a convention prefix or card cannot enter the `VND-` range.
-3. The switch `seller.enabled` lives in the properties file. Absent or blank means false, never an exception. The mode
+3. The switch `seller.enabled` lives in the properties file. Absent or blank means false on a store, never an exception. The mode
    is the General setup row `SELLER_MODE` (`OPTIONAL` / `MANDATORY`, default `OPTIONAL`), not a properties line.
 4. The mandatory mode is checked by the server too (409 `SELLER_REQUIRED`); the tax stamp line is exempt. Holding a
    ticket is always allowed without a seller.
@@ -22,9 +22,9 @@ B1 to B7 and the screens (front F1 to F5 and the report's page) are built.
 ## The switch and the mode (B1)
 
 - `seller.enabled` (store, default false; `docs/config/reference-store.properties`).
-  - Blank or `false`: off.
+  - Blank or `false`: off. It stays so in 3.14.0: a store is never given sellers at its till by itself.
   - Another value: off with one WARN.
-  - `true` on a headoffice: it never sells, no seller bean of a store; 3.12.0: it manages the sellers of its stores
+  - On a headoffice (3.14.0: on without the line too, `false` hides it): it never sells, no seller bean of a store; 3.12.0: it manages the sellers of its stores
     (`isHeadOfficeSellersSet`, `Installation.HEAD_OFFICE_SELLERS`). Until 3.11.0 the line did nothing there but a WARN.
   - It is never a reason to stop a start. This follows the `convention.enabled` model
     (`NodeOwnership.isSellerSet`, `Installation.SELLER`).
@@ -206,11 +206,11 @@ under each name it was sent with).
 ## Sellers from the headoffice (3.12.0, ZEN)
 
 The headoffice creates the sellers, says in which stores each one works and makes his card; a store that follows only consults them.
-Two lines, without which nothing changes anywhere:
+3.14.0: the headoffice shows the page by itself; a store follows with its line only, and nothing is sent before the list is validated:
 
 | Where | Line | Without it |
 |---|---|---|
-| Headoffice | `seller.enabled=true` | no page, no API (404), nothing sent |
+| Headoffice | none; `seller.enabled=false`: no page, no API (404), nothing sent | the page is shown |
 | Each store that follows | `ownership.sellers=HEAD_OFFICE`, with its `seller.enabled=true` | the store manages its own sellers, as before |
 
 `ownership.sellers` missing or blank is `LOCAL` and never stops a start. `HEAD_OFFICE` needs `headoffice.url`; without
@@ -315,7 +315,7 @@ day before. After an update from 3.12.0 the cards are known at the next heartbea
   included). A technical error is not a refusal: it is in the log and in the state below.
 - `GET /sellers/head-office-state` (`read:admin-sellers`; 404 where the store decides): `{state, version, receivedAt, conflicts, reason,
   details}`; `state` `RECEIVED`, `WAITING`, `REFUSED`, `ERROR`, `HEAD_OFFICE_NOT_READY` (not validated, or an older headoffice),
-  `HEAD_OFFICE_OFF` (no `seller.enabled=true` there: the store keeps its sellers).
+  `HEAD_OFFICE_OFF` (`seller.enabled=false` there, or no line before 3.14.0: the store keeps its sellers).
 
 ### The screens (front `libs/ho-sellers.js`, `tools/ho-sellers-check.mjs`)
 

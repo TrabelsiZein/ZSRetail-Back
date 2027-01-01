@@ -41,7 +41,7 @@ import lombok.extern.log4j.Log4j2;
  * write right), the changes write:admin-payment-methods (403). A refusal is 400 with {error, reason}; a method or line
  * not found, or a line of another method, 404. GET /payment-method/ticket-counts: the number of lines per method (the
  * list of the methods, any logged user). The till's own check of a ticket is the store's ScannedTicketCheckAPI.
- * A head office without paymentmethod.enabled=true has no such API (404).
+ * A head office with paymentmethod.enabled=false has no such API (404).
  */
 @RestController
 @ConditionalOnInstallation(Installation.PAYMENT_METHOD_PAGES)

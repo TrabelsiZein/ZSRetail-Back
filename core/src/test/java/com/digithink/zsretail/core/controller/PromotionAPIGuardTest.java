@@ -226,15 +226,18 @@ class PromotionAPIGuardTest {
 	}
 
 	@Test
-	@DisplayName("3.12.0, promotion.new-offers.enabled missing, empty or false: a new kind refused, created or changed, used or not; stopped as"
-			+ " it is and deleted: accepted; true: everything accepted")
+	@DisplayName("3.12.0, promotion.new-offers.enabled=false or a wrong value: a new kind refused, created or changed, used or not; stopped as"
+			+ " it is and deleted: accepted; true, and 3.14.0 missing or empty: everything accepted")
 	void newOffersSwitch() throws Exception {
 		PromotionAPI on = api(mode(new MockEnvironment().withProperty("promotion.new-offers.enabled", "true"), true));
-		for (String value : new String[] { null, "", "false" }) {
-			MockEnvironment env = new MockEnvironment();
-			if (value != null) {
-				env.setProperty("promotion.new-offers.enabled", value);
+		for (MockEnvironment shown : new MockEnvironment[] { new MockEnvironment(),
+				new MockEnvironment().withProperty("promotion.new-offers.enabled", "") }) {
+			for (String one : NEW_KINDS) {
+				assertEquals(201, api(mode(shown, true)).create(read(one.split("\\|")[1])).getStatusCodeValue(), one);
 			}
+		}
+		for (String value : new String[] { "false", "yes" }) {
+			MockEnvironment env = new MockEnvironment().withProperty("promotion.new-offers.enabled", value);
 			PromotionAPI off = api(mode(env, true));
 			for (String one : NEW_KINDS) {
 				String kind = one.split("\\|")[0], fields = one.split("\\|")[1];

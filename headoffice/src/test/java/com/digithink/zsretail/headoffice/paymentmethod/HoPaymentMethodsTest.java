@@ -138,12 +138,72 @@ class HoPaymentMethodsTest {
 	}
 
 	@Test
-	@DisplayName("3.14.0: a fixed method has no old code: the stores find it by its type")
-	void fixedMethodWithoutOldCodes() {
+	@DisplayName("3.14.0: a fixed method's old code is kept here but never sent nor reserved: the stores find the method by its type")
+	void fixedMethodsOldCode() {
 		bed.lists.validate("Zein");
 		bed.rename("CLIENT_CHEQUE", "CHQ");
-		assertEquals(Collections.emptyList(), old("CHQ"));
+		assertEquals(Arrays.asList("CLIENT_CHEQUE"), old("CHQ"));
+		assertFalse(bed.lists.content().toString().contains("oldCodes=[CLIENT_CHEQUE"), "not in the list for the stores");
 		assertEquals(200, bed.rename("TR", "CLIENT_CHEQUE").getStatusCodeValue(), "so its code of before is free");
+		assertEquals(Collections.emptyList(), old("CHQ"));
+		assertEquals(Arrays.asList("TR"), old("CLIENT_CHEQUE"));
+	}
+
+	@Test
+	@DisplayName("3.14.0: while an active store manages its own methods, a convention keeps the old code beside the new one, of a fixed"
+			+ " method and of an added one; without such a store the new one replaces it")
+	void conventionKeepsBothCodes() {
+		store("M1", "3.14.0", "HEAD_OFFICE", "HEAD_OFFICE", true);
+		store("M5", "3.14.0", "LOCAL", "HEAD_OFFICE", true);
+		bed.lists.validate("Zein");
+		bed.convention("CNAM", "TR", "CLIENT_CHEQUE");
+		bed.convention("STEG", "CLIENT_ESPECES");
+		assertEquals(1, ((JsonNode) bed.rename("CLIENT_CHEQUE", "CHQ").getBody()).get("conventionsChanged").asInt());
+		bed.rename("TR", "RESTO");
+		assertEquals(Arrays.asList("CHQ", "CLIENT_CHEQUE", "RESTO", "TR"), accepted("CNAM"));
+		assertEquals(Arrays.asList("CLIENT_ESPECES"), accepted("STEG"));
+		bed.rename("RESTO", "TICKETS");
+		assertEquals(Arrays.asList("CHQ", "CLIENT_CHEQUE", "RESTO", "TICKETS", "TR"), accepted("CNAM"), "a second change keeps them all");
+		bed.rename("TICKETS", "tickets");
+		assertEquals(Arrays.asList("CHQ", "CLIENT_CHEQUE", "RESTO", "tickets", "TR"), accepted("CNAM").stream()
+				.sorted(String.CASE_INSENSITIVE_ORDER).collect(java.util.stream.Collectors.toList()), "another writing is no second code");
+
+		bed.jdbc.update("update ho_store set active = false where code = 'M5'");
+		bed.rename("CLIENT_ESPECES", "ESPECES");
+		assertEquals(Arrays.asList("ESPECES"), accepted("STEG"), "only stores that follow: the old code says nothing any more");
+	}
+
+	@Test
+	@DisplayName("3.14.0: an old code that another method takes is never kept: two codes exchanged, a code taken later, a method created with it")
+	void oldCodeTakenLeavesTheConventions() {
+		store("M5", "3.14.0", "LOCAL", "HEAD_OFFICE", true);
+		bed.convention("CHEQUES", "CLIENT_CHEQUE");
+		bed.convention("CASH", "CLIENT_ESPECES");
+		bed.rename("CLIENT_CHEQUE", "TMP");
+		assertEquals(Arrays.asList("CLIENT_CHEQUE", "TMP"), accepted("CHEQUES"));
+		bed.rename("CLIENT_ESPECES", "CLIENT_CHEQUE");
+		assertEquals(Arrays.asList("TMP"), accepted("CHEQUES"), "CLIENT_CHEQUE is the cash now");
+		assertEquals(Arrays.asList("CLIENT_CHEQUE", "CLIENT_ESPECES"), accepted("CASH"));
+		bed.rename("TMP", "CLIENT_ESPECES");
+		assertEquals(Arrays.asList("CLIENT_ESPECES", "TMP"), accepted("CHEQUES"));
+		assertEquals(Arrays.asList("CLIENT_CHEQUE"), accepted("CASH"));
+
+		PaymentMethod created = new PaymentMethod();
+		created.setCode("tmp");
+		created.setName("Autre");
+		assertEquals(201, bed.api.create(created).getStatusCodeValue());
+		assertEquals(Arrays.asList("CLIENT_ESPECES"), accepted("CHEQUES"), "a method created with the old code");
+	}
+
+	@Test
+	@DisplayName("3.14.0: a convention left with the old code alone gets the present one when another method takes it: never empty, which"
+			+ " would accept every method")
+	void onlyTheOldCodeLeft() {
+		store("M5", "3.14.0", "LOCAL", "HEAD_OFFICE", true);
+		bed.rename("CLIENT_CHEQUE", "CHQ");
+		bed.convention("VIEUX", "CLIENT_CHEQUE");
+		bed.rename("TR", "CLIENT_CHEQUE");
+		assertEquals(Arrays.asList("CHQ"), accepted("VIEUX"));
 	}
 
 	@Test
@@ -183,8 +243,8 @@ class HoPaymentMethodsTest {
 	}
 
 	@Test
-	@DisplayName("3.14.0: the confirmation names the stores that do not know old codes, and those that keep their own methods and receive"
-			+ " a convention that follows")
+	@DisplayName("3.14.0: the confirmation names the stores that do not know old codes, and those that manage their own methods, for which"
+			+ " the conventions keep both codes")
 	void storesOfTheConfirmation() {
 		store("M1", "3.13.1", "HEAD_OFFICE", "HEAD_OFFICE", true);
 		store("M2", "3.14.0", "HEAD_OFFICE", "HEAD_OFFICE", true);
@@ -204,10 +264,10 @@ class HoPaymentMethodsTest {
 		code = bed.sent("TR");
 		code.setCode("TICKETS");
 		assertEquals("{oldCode=TR, newCode=TICKETS, conventions=1, olderStores=M1 · Store M1, M3 · Store M3, ownStores=M5 · Store M5,"
-				+ " M6 · Store M6}", details(bed.update(code)));
+				+ " M6 · Store M6, M7 · Store M7}", details(bed.update(code)));
 		code = bed.sent("CLIENT_CHEQUE");
 		code.setCode("CHQ");
-		assertEquals("{oldCode=CLIENT_CHEQUE, newCode=CHQ, conventions=1, ownStores=M5 · Store M5, M6 · Store M6}",
+		assertEquals("{oldCode=CLIENT_CHEQUE, newCode=CHQ, conventions=1, ownStores=M5 · Store M5, M6 · Store M6, M7 · Store M7}",
 				details(bed.update(code)), "a fixed method: every store finds it by its type");
 		code = bed.sent("TR");
 		code.setCode("tr");

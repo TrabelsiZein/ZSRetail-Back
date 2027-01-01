@@ -28,7 +28,7 @@ class HeadOfficeContextTest {
 	Path folder;
 
 	@Test
-	@DisplayName("The head office of ZEN's own stores with paymentmethod.enabled=true: every bean is created, the payment methods' too")
+	@DisplayName("The head office of ZEN's own stores, its file as it is: every bean is created; 3.14.0: the payment methods' too")
 	void headOffice() {
 		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
 			assertEquals(1, context.getBeanNamesForType(HoPaymentMethodListAPI.class).length);
@@ -36,11 +36,11 @@ class HeadOfficeContextTest {
 			assertTrue(addresses.contains("[POST] [/payment-method]"), addresses.toString());
 			assertTrue(addresses.contains("[GET] [/admin/headoffice/payment-methods/state]"), addresses.toString());
 			assertEquals(1, providers(context));
-		}, "paymentmethod.enabled=true");
+		});
 	}
 
 	@Test
-	@DisplayName("Without the line, ZEN's file as it is: every bean is created, no address of the payment methods answers (404), nothing"
+	@DisplayName("paymentmethod.enabled=false: every bean is created, no address of the payment methods answers (404), nothing"
 			+ " for the stores")
 	void hidden() {
 		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
@@ -48,22 +48,22 @@ class HeadOfficeContextTest {
 			assertEquals(0, providers(context), "the stores' pull of PAYMENT_METHODS finds nothing");
 			assertEquals(0, context.getBeanNamesForType(PaymentMethodHeadOffice.class).length);
 			assertEquals(1, context.getBeanNamesForType(PaymentMethodService.class).length, "the tables' own service stays");
-		});
+		}, "paymentmethod.enabled=false");
 	}
 
 	@Test
-	@DisplayName("The settings of the stores: storesettings.enabled=true, the four addresses and the stores' pull; without it: no"
+	@DisplayName("The settings of the stores: the four addresses and the stores' pull; storesettings.enabled=false: no"
 			+ " address (404), no bean, nothing to pull")
 	void settingsOfTheStores() {
 		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
 			assertEquals(4, storeSettingAddresses(context));
 			assertEquals(1, storeSettingProviders(context));
-		}, "storesettings.enabled=true");
+		});
 		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
 			assertEquals(0, storeSettingAddresses(context));
 			assertEquals(0, storeSettingProviders(context));
 			assertEquals(0, context.getBeanNamesForType(com.digithink.zsretail.headoffice.storesetting.HoStoreSettings.class).length);
-		});
+		}, "storesettings.enabled=false");
 	}
 
 	@Test
@@ -113,18 +113,18 @@ class HeadOfficeContextTest {
 	}
 
 	@Test
-	@DisplayName("The sellers of the stores: seller.enabled=true, the eleven addresses and the stores' pull; without it: no address (404),"
+	@DisplayName("The sellers of the stores: the eleven addresses and the stores' pull; seller.enabled=false: no address (404),"
 			+ " no bean, nothing to pull")
 	void sellersOfTheStores() {
 		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
 			assertEquals(11, sellerAddresses(context));
 			assertEquals(1, sellerProviders(context));
-		}, "seller.enabled=true");
+		});
 		WholeContext.of(HeadOfficeApplication.class, "headoffice", "zen-own-headoffice.properties", folder, context -> {
 			assertEquals(0, sellerAddresses(context));
 			assertEquals(0, sellerProviders(context));
 			assertEquals(0, context.getBeanNamesForType(com.digithink.zsretail.headoffice.seller.HoSellers.class).length);
-		});
+		}, "seller.enabled=false");
 	}
 
 	@Test

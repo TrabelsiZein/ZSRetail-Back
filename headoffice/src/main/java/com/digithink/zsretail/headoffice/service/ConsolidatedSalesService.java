@@ -336,7 +336,7 @@ public class ConsolidatedSalesService {
 	}
 
 	/**
-	 * 3.14.0: the codes the head office's methods without a type had before, each with the present one, by their comparison key. A
+	 * 3.14.0: the codes the head office's methods had before, each with the present one, by their comparison key. A
 	 * session open while the code changed has payments of the old code and a count of the new one: one method.
 	 */
 	private Map<String, String> presentCodes() {

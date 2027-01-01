@@ -1,7 +1,7 @@
 # Settings sent to the stores (3.12.0, ZEN)
 
 A head office sets a value of the stores' General setup once, for every store. **No lock**: a store's administrator still changes
-every setting; the last change wins. Hidden without `storesettings.enabled=true` in the head office's outside file. A store has no
+every setting; the last change wins. 3.14.0: shown without a line; `storesettings.enabled=false` in the head office's outside file hides it. A store has no
 line to write.
 
 ## The rules
@@ -73,13 +73,15 @@ API `/admin/headoffice/store-settings` (404 without the switch). Rights, given t
 | `GET /` | the 40, in the order of the store's page: `{code, section, type, options, min, max, decimals, emptyAllowed, set, value, changedAt, changedBy, stores: {different, refused, waiting}}`; the counts are of the active stores |
 | `PUT /{code}` `{value}` | sent to every store; answers the list. 400 `INVALID_VALUE` `{setting, value}`, 404 `UNKNOWN_SETTING` `{setting}`, 403 `FORBIDDEN` `{right}` |
 | `POST /{code}/send-again` | the value once more to every store, over what they changed; answers the list. 409 `NOT_SET` `{setting}` |
-| `GET /stores` | every store: `{storeId, code, name, active, state, toldAt, different, refused, waiting}`; each line `{code, headOfficeValue, storeValue}`, a refused one `reason, message, params` too |
+| `GET /stores` | every store: `{storeId, code, name, active, state, toldAt, different, refused, waiting, absent}`; each line `{code, headOfficeValue, storeValue}`, a refused or absent one `reason, message, params` too |
 
 `state`: `NOT_CONNECTED`, `TOO_OLD` (before 3.12.0), `NOT_TOLD`, `REFUSED`, `DIFFERENT`, `WAITING`, `UP_TO_DATE`; the first that applies.
 A setting with the same value on both sides is in no list, whatever happened before.
 `reason`: a store rule's own code, `REFUSED` (a rule without one: `message`, in English), `INVALID_VALUE`, `UNKNOWN_SETTING` (a store of an
-older version), `SETTING_ABSENT` (its function is off in the store's file: `SELLER_MODE` without `seller.enabled`), `TECHNICAL_ERROR`
+older version), `TECHNICAL_ERROR`
 (its database: tried again at each heartbeat, by itself). A line of `waiting` has none, or `SESSION_OPEN` (above).
+`absent` (3.14.0): the store has not the function of this setting (`SETTING_ABSENT`: `SELLER_MODE` without `seller.enabled` in its file). Nothing to correct: in
+no count, no badge, not in "À vérifier", and the `state` does not look at it; a grey line in the store's detail. Before, it was a refusal.
 
 `GET /config` `storeSettingsEnabled`: whether to show the page.
 

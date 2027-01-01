@@ -112,12 +112,15 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 		}
 	}
 
-	/** 3.14.0: once the list was validated, a code another method had stays its own: a store may still know it by this code. */
+	/**
+	 * 3.14.0: once the list was validated, a code another method without a type had stays its own: a store may still know it by this
+	 * code. The one a fixed method had is free: the stores find that method by its type.
+	 */
 	private void checkNotAnOldCode(PaymentMethod method) {
 		if (!addedMethodsLocked()) {
 			return;
 		}
-		methods.findAll().stream().filter(other -> !other.getId().equals(method.getId()))
+		methods.findAll().stream().filter(other -> other.getType() == null && !other.getId().equals(method.getId()))
 				.filter(other -> PaymentMethodOldCodes.has(other, method.getCode())).findFirst().ifPresent(other -> {
 					Map<String, String> details = new LinkedHashMap<>();
 					details.put("code", method.getCode());
@@ -130,7 +133,8 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 	/**
 	 * What the user confirms: {oldCode, newCode, conventions: how many name the old code}; 3.14.0, only when there are some,
 	 * olderStores: the stores that follow and do not know old codes (a method without a type: they make a second one), and
-	 * ownStores: when a convention follows, the stores that manage their own methods and receive it: they keep the old code.
+	 * ownStores: when a convention follows, the stores that manage their own methods: they keep the old code, so the conventions
+	 * keep it beside the new one ({@link #write}).
 	 */
 	private Map<String, String> codeChange(PaymentMethod method, String code) {
 		Map<String, String> details = new LinkedHashMap<>();
@@ -143,7 +147,7 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 		}
 		List<Store> all = stores.findAll();
 		String older = method.getType() != null ? "" : PaymentMethodStores.names(all, PaymentMethodStores::ignoresOldCodes);
-		String own = naming == 0 ? "" : PaymentMethodStores.names(all, PaymentMethodStores::managesItsOwnWithConventions);
+		String own = naming == 0 ? "" : PaymentMethodStores.names(all, PaymentMethodStores::managesItsOwn);
 		if (!older.isEmpty()) {
 			details.put("olderStores", older);
 		}
@@ -194,9 +198,12 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 					renamed.put(code, after.get(id));
 				}
 			});
-			keepOldCodes(before, after);
+			Map<String, String> followedCodes = new LinkedHashMap<>(keepOldCodes(before, after));
+			followedCodes.putAll(renamed);
 			String user = users.getCurrentUserName();
-			int followed = conventions.follow(renamed, after.values(), user);
+			// The stores that manage their own methods keep the old code: a convention accepts the method there by it only
+			boolean oldKept = !followedCodes.isEmpty() && stores.findAll().stream().anyMatch(PaymentMethodStores::managesItsOwn);
+			int followed = conventions.follow(followedCodes, after.values(), user, oldKept);
 			history.compared(user, listBefore, lists.content(), renamed);
 			lists.publish();
 			return renamed.isEmpty() ? answer : withConventions(answer, followed);
@@ -204,28 +211,39 @@ public class HoPaymentMethods implements PaymentMethodHeadOffice, GeneralSetupCh
 	}
 
 	/**
-	 * 3.14.0: a method without a type whose code changed keeps the one it had, the last one; the code it takes back is no old
-	 * code any more, nor one that another method took (before the validation only: after it, {@link #checkNotAnOldCode}).
+	 * 3.14.0: a method whose code changed keeps the one it had, the last one; the code it takes back is no old code any more, nor
+	 * one that another method took (the one of a method without a type before the validation only: after it,
+	 * {@link #checkNotAnOldCode}). A fixed method's are for this head office only, never sent. Returns the old codes another method
+	 * took, each with the present code of the method that had it: a convention that kept one meant that method.
 	 */
-	private void keepOldCodes(Map<Long, String> before, Map<Long, String> after) {
+	private Map<String, String> keepOldCodes(Map<Long, String> before, Map<Long, String> after) {
+		Map<String, String> taken = new LinkedHashMap<>();
 		if (before.equals(after)) {
-			return;
+			return taken;
 		}
 		for (PaymentMethod method : methods.findAll()) {
 			List<String> stored = PaymentMethodOldCodes.of(method);
 			List<String> kept = new ArrayList<>(stored);
 			String was = before.get(method.getId());
-			if (method.getType() == null && was != null) {
+			if (was != null && !was.equals(method.getCode())) {
 				kept.removeIf(old -> PaymentMethodOldCodes.same(old, was));
 				kept.add(was);
 			}
-			kept.removeIf(old -> after.values().stream().anyMatch(code -> PaymentMethodOldCodes.same(old, code)));
+			for (String old : new ArrayList<>(kept)) {
+				if (after.values().stream().anyMatch(code -> PaymentMethodOldCodes.same(old, code))) {
+					kept.remove(old);
+					if (!PaymentMethodOldCodes.same(old, method.getCode())) {
+						taken.put(old, method.getCode());
+					}
+				}
+			}
 			if (!kept.equals(stored)) {
 				PaymentMethodOldCodes.set(method, kept);
 				methods.save(method);
 			}
 		}
 		entities.flush();
+		return taken;
 	}
 
 	/**

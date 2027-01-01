@@ -11,9 +11,9 @@ import org.springframework.mock.env.MockEnvironment;
 import com.digithink.zsretail.core.seller.SellerSettings;
 
 /**
- * 3.7.0, sellers (docs/modules/sellers.md, decision 3): seller.enabled. Absent, blank or false: off. True, trimmed and in
+ * 3.7.0, sellers (docs/modules/sellers.md, decision 3): seller.enabled. Absent, blank or false: off on a store. True, trimmed and in
  * any case, on a store: on. Any other value: off with one WARN, never a refused start. 3.12.0, true on a head office: the sellers
- * of its stores managed there, another question; it still never sells.
+ * of its stores managed there, another question; it still never sells. 3.14.0: there it is on without the line too.
  */
 class SellerKeyTest {
 
@@ -50,12 +50,24 @@ class SellerKeyTest {
 	}
 
 	@Test
-	@DisplayName("No line, a blank line or false: off, and the start goes on (store and head office)")
+	@DisplayName("A store: no line, a blank line or false: off, and the start goes on; a head office: false only")
 	void offByDefault() {
-		for (MockEnvironment env : new MockEnvironment[] { store(), headOffice(),
-				store().withProperty(NodeOwnership.SELLER_KEY, ""), headOffice().withProperty(NodeOwnership.SELLER_KEY, "  "),
-				store().withProperty(NodeOwnership.SELLER_KEY, " FALSE ") }) {
+		for (MockEnvironment env : new MockEnvironment[] { store(), store().withProperty(NodeOwnership.SELLER_KEY, ""),
+				store().withProperty(NodeOwnership.SELLER_KEY, " FALSE "),
+				headOffice().withProperty(NodeOwnership.SELLER_KEY, " FALSE ") }) {
 			assertOff(env);
+		}
+	}
+
+	@Test
+	@DisplayName("3.14.0: a head office without the line, or with a blank one, manages the sellers of its stores; it still never sells")
+	void headOfficeByDefault() {
+		for (MockEnvironment env : new MockEnvironment[] { headOffice(), headOffice().withProperty(NodeOwnership.SELLER_KEY, "  ") }) {
+			NodeOwnership.resolve(env);
+			assertTrue(Installation.HEAD_OFFICE_SELLERS.isTrue(env));
+			assertTrue(mode(env).isHeadOfficeSellersEnabled());
+			assertFalse(Installation.SELLER.isTrue(env));
+			assertFalse(mode(env).isSellerEnabled());
 		}
 	}
 

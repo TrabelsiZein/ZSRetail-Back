@@ -39,7 +39,7 @@ import lombok.SneakyThrows;
  * anything is written. 3.12.0: 409 HEAD_OFFICE_DECIDES for every write on a store whose payment methods are the head
  * office's; on a head office the rules and the transaction of PaymentMethodHeadOffice (409 CODE_CHANGE_UNCONFIRMED until
  * ?confirmCodeChange=true; 409 DELETE_LOCKED for a method without a fixed type once the list was validated).
- * A head office without paymentmethod.enabled=true has no such API (404).
+ * A head office with paymentmethod.enabled=false has no such API (404).
  */
 @RestController
 @ConditionalOnInstallation(Installation.PAYMENT_METHOD_PAGES)

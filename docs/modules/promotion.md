@@ -1438,6 +1438,9 @@ A fixed amount (`benefitType = FIXED_DISCOUNT`) is taken **once for the line**, 
 `discountPerPiece = true` it is taken **on each paid piece of the line**: 3 x 20 with 5 off pay 45 per piece, 55 once for the
 line. One piece pays 15 both ways.
 
+- **The form** (3.14.0): a new amount is "Une fois par ligne", and so is a percentage changed into an amount; "Par pièce" is chosen on
+  purpose. Until 3.13.1 "Par pièce" was chosen at the start where the new offers were shown. A saved promotion keeps its own value, opened and
+  duplicated.
 - **Data**: `promotion.discount_per_piece` (bit; null, every promotion of before: once for the line; `db/3.12.0/update.sql`,
   section `promotion-per-piece`). The save keeps it only on a fixed amount asked per piece (`PromotionPerPieceRule`): false, or
   another benefit, stores null. Refused with 400 `{error, code, params}`, code `PROMOTION_PER_PIECE_KIND`, `kind`: `CART` (a
@@ -1480,9 +1483,9 @@ line. One piece pays 15 both ways.
 
 ### Linked offers (3.12.0, topics 4a, 4b and 5)
 
-**The switch of the new offers.** The progressive promotion, the linked offers (the three below) and the amount per piece are given to a
-customer by one configuration line, `promotion.new-offers.enabled=true`, on the installation that manages the promotions, a store or a
-headoffice. Absent or empty: off, never a stop at the start (another value: off, one WARN). `GET /config` says it (`promotionNewOffers`).
+**The switch of the new offers.** The progressive promotion, the linked offers (the three below) and the amount per piece are offered
+everywhere since 3.14.0, on a store and on a headoffice; `promotion.new-offers.enabled=false` hides them on the installation that manages the
+promotions. Absent or empty: on (off until 3.13.1), never a stop at the start (another value: off, one WARN). `GET /config` says it (`promotionNewOffers`).
 Off:
 
 - `POST /promotion`, `PUT /promotion/{id}` and `POST /admin/headoffice/promotions` refuse a promotion of one of these kinds, 400

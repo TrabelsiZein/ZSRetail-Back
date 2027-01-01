@@ -10,6 +10,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +24,7 @@ import com.digithink.zsretail.core.model.enumeration.RecordOrigin;
 /**
  * 3.12.0 (ZEN): the conventions keep the codes of the payment methods they accept; when a method's code changes, they follow
  * in the same transaction, or a convention would refuse the method. The module on or off: the rows exist either way.
+ * 3.14.0: a head office may keep the old code beside the new one, for its stores that manage their own methods.
  */
 @Component
 public class ConventionMethodCodes {
@@ -53,6 +55,14 @@ public class ConventionMethodCodes {
 	 * its copy may already carry. Returns the number of conventions changed.
 	 */
 	public int follow(Map<String, String> oldToNew, Collection<String> codesOfTheList, String user) {
+		return follow(oldToNew, codesOfTheList, user, false);
+	}
+
+	/**
+	 * 3.14.0. {@code oldKept}: the old code stays beside the new one, for the stores that still have it. Never a code that is a
+	 * method's after the change: it would accept that other method.
+	 */
+	public int follow(Map<String, String> oldToNew, Collection<String> codesOfTheList, String user, boolean oldKept) {
 		Map<String, String> renamed = new HashMap<>();
 		oldToNew.forEach((from, to) -> {
 			if (ConventionPaymentMethods.key(from) != null && !Objects.equals(from, to)) {
@@ -67,9 +77,12 @@ public class ConventionMethodCodes {
 		for (Convention convention : conventions.findAccepting(renamed.keySet())) {
 			boolean received = convention.getOrigin() == RecordOrigin.HEAD_OFFICE;
 			List<String> before = ConventionPaymentMethods.sorted(convention.getAcceptedPaymentMethodCodes());
-			List<String> after = ConventionPaymentMethods.normalise(before.stream().map(code -> {
+			List<String> after = ConventionPaymentMethods.normalise(before.stream().flatMap(code -> {
 				String key = ConventionPaymentMethods.key(code);
-				return renamed.containsKey(key) && !(received && existing.contains(key)) ? renamed.get(key) : code;
+				if (!renamed.containsKey(key) || received && existing.contains(key)) {
+					return Stream.of(code);
+				}
+				return oldKept && !existing.contains(key) ? Stream.of(renamed.get(key), code) : Stream.of(renamed.get(key));
 			}).collect(Collectors.toList()));
 			if (after.equals(before)) {
 				continue;

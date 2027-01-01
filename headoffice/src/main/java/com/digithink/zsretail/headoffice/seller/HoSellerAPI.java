@@ -36,7 +36,7 @@ import com.digithink.zsretail.headoffice.seller.model.HoSellerReport;
 import com.digithink.zsretail.headoffice.service.ChangeFilter;
 
 /**
- * 3.12.0 (ZEN): the page "Vendeurs" of a head office with seller.enabled=true (else no bean, 404). Reading:
+ * 3.12.0 (ZEN): the page "Vendeurs" of a head office (seller.enabled=false: no bean, 404). Reading:
  * read:admin-headoffice-sellers; every change and the validation: write:admin-headoffice-sellers, which reads too. A refusal is
  * {error, code, params} ({@link SellerRefusal}), 403 SELLER_FORBIDDEN without the right.
  */
