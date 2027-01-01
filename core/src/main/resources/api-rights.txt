@@ -282,6 +282,7 @@ PUT /admin/headoffice/erp/reference-location | - | read:admin-headoffice-erp-ref
 POST /admin/headoffice/voucher-holds/{id}/release | - | write:admin-headoffice-voucher-holds
 
 # The Excel files of the lists (3.14.0, docs/modules/list-exports.md): a read, guarded as it gives the whole list at once
+GET /sales-header/history/lines/export | read:tickets-history | -
 GET /admin/headoffice/returns/export | - | read:admin-headoffice-returns
 GET /admin/headoffice/returns/lines/export | - | read:admin-headoffice-returns
 GET /admin/headoffice/tickets/export | - | read:admin-headoffice-tickets

@@ -1,7 +1,7 @@
-# The Excel files of the headoffice lists (3.14.0)
+# The Excel files of the lists (3.14.0)
 
 A button "Exporter Excel" on a list of the headoffice: the file holds **every row of the page's filters**, not the page shown,
-with the store always in the first two columns.
+with the store always in the first two columns. The store's own Tickets page has the file "Tickets avec lignes" too.
 
 | List | Address | Right | State |
 |---|---|---|---|
@@ -9,7 +9,7 @@ with the store always in the first two columns.
 | Returns with lines | `GET /admin/headoffice/returns/lines/export` | the same | step 2, built |
 | Tickets | `GET /admin/headoffice/tickets/export` | `read:admin-headoffice-tickets` | step 2, built |
 | Tickets with lines | `GET /admin/headoffice/tickets/lines/export` | the same | step 2, built |
-| "Tickets avec lignes" of a store | | | step 3 |
+| Tickets with lines, of a store | `GET /sales-header/history/lines/export` | `read:tickets-history` | step 3, built |
 | Network vouchers | | | step 4 |
 | Sessions | | | step 5 |
 | Store orders, Loyalty transactions, ERP invoices | | | step 6 |
@@ -24,7 +24,7 @@ with the store always in the first two columns.
 - **The right is the page's**, no new one. `HoListExportAPI` checks it itself: 403 `RIGHT_MISSING`. The addresses also have their line in
   `api-rights.txt`, in their own block, so `ApiRightsGuard` stands in front of them: a read is guarded **only when it has a line there**,
   every other read passes as before. `ApiRightsListTest` fails on a line whose address is gone.
-- **What the page hides is not in the file.** The stores' copies hold no cost.
+- **What the page hides is not in the file.** The stores' copies hold no cost; in a store the cost is sent only with the margins right.
 - A code or a number of a document is text in the file (its zeros stay), an amount a number to the millime, a date an Excel date.
 
 ## The files with the lines
@@ -56,6 +56,21 @@ chosen, for its index).
 - **HT and VAT are the ticket's as the store sent them.** For a ticket with a discount of its own, HT + VAT is the total since 3.1.0, and the
   total before that discount on an older ticket.
 
+## The tickets of a store
+
+The button "Exporter Excel" of `TicketsHistory.vue` is a menu of two files, both with the list's own filters
+(`SalesHeaderService.ticketsHistorySpec`, the POS machine, the convention).
+
+- **"Tickets" is the file of before, unchanged** (3.1.2, `docs/admin-pages.md`): its two sheets Tickets and Lignes, the newest 20,000 tickets
+  with a warning beyond. `GET /sales-header/history/export`.
+- **"Tickets avec lignes"** (`TicketsHistoryExport.lines`, answered `{rows, withCost}`): the columns of the headoffice's file without the
+  store, and at the end **the unit cost only with `read:admin-margins`**: without it the cost is not in the answer. `SalesHeaderAPI` checks
+  the page's right itself: 403 `RIGHT_MISSING`.
+- The rules of the files with the lines are the same: the limit counts the rows, a ticket without lines has one, the fiscal stamp and a line
+  of quantity 0 are rows, the ticket's own amounts are not repeated. The variant and the families are the item's, by its id.
+- A filter on a family keeps **the whole tickets** that hold one of its items, as the list: their other lines are in the file.
+- Read: two counts (the lines; the tickets without any), the tickets in one query, their lines by blocks of 1,000 tickets, the sellers.
+
 ## The returns
 
 `HoReturnsExport`: a count, the returns in one query with the list's own filters (`HoReturnRepository.LIST_FILTERS`, shared with the
@@ -76,4 +91,4 @@ list), then the dates of their original tickets by blocks of 1,000 numbers.
 2. Front: its columns in `libs/list-exports.js`, their labels in `admin.listExports.cols`, the mixin `libs/list-export-mixin.js`
    (`exportList`, `exporting`) and `<excel-export-button>` in the page's `extra-actions` (`choices`: a menu of files): disabled with a spinner while the file is prepared.
 
-Tests: `HoReturnsExportTest`, `HoTicketsExportTest` (H2, the real queries), `ApiRightsGuardTest`, `ApiRightsListTest`; front `tools/list-exports-check.mjs`.
+Tests: `HoReturnsExportTest`, `HoTicketsExportTest`, `TicketsHistoryExportTest` (H2, the real queries), `TicketLinesExportAPITest`, `ApiRightsGuardTest`, `ApiRightsListTest`; front `tools/list-exports-check.mjs`.

@@ -3,6 +3,7 @@ package com.digithink.zsretail.store.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
@@ -35,12 +36,17 @@ import com.digithink.zsretail.core.model.Item;
 import com.digithink.zsretail.core.model.ItemFamily;
 import com.digithink.zsretail.core.model.Payment;
 import com.digithink.zsretail.core.model.PaymentMethod;
+import com.digithink.zsretail.core.model.Promotion;
 import com.digithink.zsretail.core.model.SalesHeader;
 import com.digithink.zsretail.core.model.SalesLine;
 import com.digithink.zsretail.core.model.UserAccount;
 import com.digithink.zsretail.core.model.enumeration.ItemType;
 import com.digithink.zsretail.core.model.enumeration.PaymentMethodType;
+import com.digithink.zsretail.core.model.enumeration.PromotionBenefitType;
+import com.digithink.zsretail.core.model.enumeration.PromotionScope;
+import com.digithink.zsretail.core.model.enumeration.PromotionType;
 import com.digithink.zsretail.core.model.enumeration.TransactionStatus;
+import com.digithink.zsretail.core.utils.ExportLimit;
 import com.digithink.zsretail.store.dto.TicketsExportDTO;
 
 /**
@@ -53,7 +59,9 @@ import com.digithink.zsretail.store.dto.TicketsExportDTO;
  * the methods' display order, the cashier;</li>
  * <li>the list's filters: the period, the status, the payment method, the search, the family;</li>
  * <li>the limit: the newest tickets, truncated, the count of all; the unit cost only with the right;</li>
- * <li>3.7.0, sellers B7: a line's seller code and name, none without a seller.</li>
+ * <li>3.7.0, sellers B7: a line's seller code and name, none without a seller;</li>
+ * <li>3.14.0, "Tickets avec lignes": one row per line with its ticket, one for a ticket without lines, the same filters, the
+ * cost only with the right, no file above the limit.</li>
  * </ul>
  */
 class TicketsHistoryExportTest {
@@ -295,6 +303,80 @@ class TicketsHistoryExportTest {
 		for (String none : new String[] { null, "", "all", "x" }) {
 			assertEquals(Arrays.asList("T-3", "T-2", "T-1"), numbers(export.export(filters(null, null, null, null, null)
 					.and(SalesHeaderService.ofConvention(none)), false, 100)), "no filter: " + none);
+		}
+	}
+
+	private static List<String> lineRows(Specification<SalesHeader> filters, int max) {
+		return export.lines(filters, false, max).stream()
+				.map(row -> row.getSalesNumber() + " " + row.getItemCode() + " " + row.getLineTotal())
+				.collect(Collectors.toList());
+	}
+
+	@Test
+	@DisplayName("3.14.0, with the lines: one row per line in the order of the file, its ticket repeated; the seller; the unit"
+			+ " cost only with the right")
+	void withLines() {
+		Specification<SalesHeader> all = filters(null, null, null, null, null);
+		assertEquals(Arrays.asList("T-3 B 40.0", "T-3 B 30.0", "T-2 A 30.0", "T-1 B 5.0"), lineRows(all, 4));
+		TicketsExportDTO.TicketLine today = export.lines(all, false, 4).get(1);
+		assertEquals(Arrays.asList("COMPLETED", "Caissier Deux", "S-1", "C-9", "Société Nour", "Bravo"),
+				Arrays.asList(today.getStatus(), today.getCashier(), today.getSessionNumber(), today.getCustomerCode(),
+						today.getCustomerName(), today.getItemName()));
+		assertEquals(TODAY.atTime(9, 30), today.getSalesDate());
+		assertNull(today.getDiscountSource());
+		TicketsExportDTO.TicketLine parfum = export.lines(all, false, 4).get(2);
+		assertEquals(Arrays.asList("Parfums", "S01", "Sami"),
+				Arrays.asList(parfum.getFamilyName(), parfum.getSellerCode(), parfum.getSellerName()));
+		assertNull(parfum.getUnitCost(), "no margins right: no cost");
+		assertEquals(0, new BigDecimal("12.5").compareTo(export.lines(all, true, 4).get(2).getUnitCost()));
+	}
+
+	@Test
+	@DisplayName("3.14.0, with the lines: the list's filters, each counted as it is read (the limit is their exact number of rows)")
+	void withLinesFilters() {
+		assertEquals(Arrays.asList("T-2 A 30.0"), lineRows(filters(null, null, null, null, parfums.getId().toString()), 1));
+		assertEquals(Arrays.asList("T-3 B 40.0", "T-3 B 30.0"), lineRows(filters(null, null, card.getId().toString(), "nour", null), 2));
+		assertEquals(Arrays.asList("T-1 B 5.0"), lineRows(filters(null, "CANCELLED", null, null, null), 1));
+		assertEquals(Arrays.asList("T-2 A 30.0", "T-1 B 5.0"), lineRows(SalesHeaderService.ticketsHistorySpec(null, null, null,
+				null, null, null, null, null, null, null, first.getId().toString(), "S-1"), 2));
+		assertEquals(Arrays.asList("T-2 A 30.0"), lineRows(filters(null, null, null, null, null)
+				.and(SalesHeaderService.ofConvention("7")), 1));
+	}
+
+	@Test
+	@DisplayName("3.14.0, with the lines: a ticket without lines has one row and counts for one; where a discount comes from;"
+			+ " above the limit no file, with both numbers")
+	void withoutLinesAndLimit() {
+		Specification<SalesHeader> all = filters(null, null, null, null, null);
+		session.beginTransaction();
+		try {
+			CashierSession till = session.createQuery("from CashierSession", CashierSession.class).getSingleResult();
+			ticket("T-4", TODAY.atTime(10, 0), TransactionStatus.PENDING, 0, till);
+			Promotion promotion = new Promotion();
+			promotion.setCode("ETE");
+			promotion.setName("Été");
+			promotion.setPromotionType(PromotionType.SIMPLE_DISCOUNT);
+			promotion.setScope(PromotionScope.CART);
+			promotion.setBenefitType(PromotionBenefitType.PERCENTAGE_DISCOUNT);
+			session.persist(promotion);
+			SalesLine promoted = session.createQuery("from SalesLine l where l.salesHeader.salesNumber = 'T-1'", SalesLine.class)
+					.getSingleResult();
+			promoted.setDiscountSource("PROMOTION");
+			promoted.setPromotion(promotion);
+			session.flush();
+			List<TicketsExportDTO.TicketLine> rows = export.lines(all, true, 5);
+			assertEquals(5, rows.size());
+			assertEquals("T-4", rows.get(0).getSalesNumber());
+			assertEquals("PENDING", rows.get(0).getStatus());
+			assertNull(rows.get(0).getItemCode());
+			assertNull(rows.get(0).getQuantity());
+			assertEquals(Arrays.asList("PROMOTION", "ETE", "Été"), Arrays.asList(rows.get(4).getDiscountSource(),
+					rows.get(4).getPromotionCode(), rows.get(4).getPromotionName()));
+			ExportLimit.TooManyRows refused = assertThrows(ExportLimit.TooManyRows.class, () -> export.lines(all, true, 4));
+			assertEquals("{total=5, max=4}", refused.body().get("params").toString());
+		} finally {
+			session.getTransaction().rollback();
+			session.clear();
 		}
 	}
 

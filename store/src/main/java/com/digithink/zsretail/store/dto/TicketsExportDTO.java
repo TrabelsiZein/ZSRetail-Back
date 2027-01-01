@@ -8,8 +8,10 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 /**
@@ -93,5 +95,23 @@ public class TicketsExportDTO {
 		private Long sellerId;
 		private String sellerCode;
 		private String sellerName;
+	}
+
+	/**
+	 * 3.14.0, a row of "Tickets avec lignes" (GET /sales-header/history/lines/export, docs/modules/list-exports.md): the line
+	 * with its ticket; the ticket's totals and payments are not repeated on it.
+	 */
+	@Data
+	@EqualsAndHashCode(callSuper = true)
+	@JsonInclude(JsonInclude.Include.NON_NULL)
+	public static class TicketLine extends Line {
+		private String status;
+		private String cashier;
+		private String sessionNumber;
+		private String customerCode;
+		private String customerName;
+		private String discountSource;
+		private String promotionCode;
+		private String promotionName;
 	}
 }

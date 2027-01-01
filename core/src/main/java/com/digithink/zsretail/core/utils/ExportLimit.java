@@ -33,7 +33,7 @@ public final class ExportLimit {
 		private final int max;
 
 		TooManyRows(long total, int max) {
-			super(total + " rows for these filters, " + max + " at most in one file: choose a shorter period or one store.");
+			super(total + " rows for these filters, " + max + " at most in one file: choose a shorter period or other filters.");
 			this.total = total;
 			this.max = max;
 		}
