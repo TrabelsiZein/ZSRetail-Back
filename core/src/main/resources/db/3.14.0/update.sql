@@ -78,10 +78,11 @@ GO
 -- <<< section ho-store-jobs
 
 -- >>> section release-notes
--- What the application shows of 3.14.0 (French), written again at each run. Empty until a step tells the users something:
--- each step adds its lines here (an INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
--- ('3.14.0', 'NEW' | 'IMPROVE' | 'FIX', N'...') after the DELETE); the whole note is read again when the version is closed.
+-- What the application shows of 3.14.0 (French), written again at each run. Each step adds its lines here (an INSERT INTO
+-- APP_RELEASE_NOTES (version, type, description) VALUES ('3.14.0', 'NEW' | 'IMPROVE' | 'FIX', N'...') after the DELETE); the whole note is read again when the version is closed.
 DELETE FROM APP_RELEASE_NOTES WHERE version = '3.14.0';
+INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
+('3.14.0', 'NEW', N'Tâches ERP des magasins gérées par le headoffice, là où cette fonction est activée : une page montre les tâches de chaque magasin, leur planification, leur dernière exécution et les documents en attente. Le headoffice active, désactive ou planifie une tâche pour un magasin ou pour tous. Un envoi vers l''ERP ne s''active qu''après une confirmation. Le magasin peut toujours changer ses tâches : le dernier changement compte.');
 GO
 -- <<< section release-notes
 

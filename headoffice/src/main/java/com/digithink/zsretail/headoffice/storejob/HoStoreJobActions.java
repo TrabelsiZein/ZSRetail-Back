@@ -2,10 +2,13 @@ package com.digithink.zsretail.headoffice.storejob;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -39,6 +42,9 @@ public class HoStoreJobActions {
 	/** The minutes between two stores at an hour of the day, when the request does not say. */
 	static final int DEFAULT_GAP = 10;
 	static final int MAX_GAP = 12 * 60;
+	/** Not on the head office's page (they do nothing at the customers that have it): never changed by a copy, which would not be seen. */
+	private static final Set<ErpSyncJobType> NOT_SHOWN = EnumSet.of(ErpSyncJobType.IMPORT_SALES_PRICES_AND_DISCOUNTS,
+			ErpSyncJobType.SYNC_ERP_DELETIONS);
 
 	/** The body of every action; each one reads its own fields. */
 	@Data
@@ -55,6 +61,10 @@ public class HoStoreJobActions {
 		private Long fromStoreId;
 		/** An export is turned on: the user saw the stores and the documents that will leave. */
 		private Boolean confirmed;
+		/** True: nothing is sent, the answer says what each store would get and who is left out. Never refused for a confirmation. */
+		private Boolean preview;
+		/** The stores of the preview the user saw: refused when this would send to others (STORES_CHANGED). Absent: not checked. */
+		private List<Long> shownStoreIds;
 	}
 
 	/** An active store that every store's action leaves out, and why (StoreJobsState.State, JOB_ABSENT, NEVER_SENT). */
@@ -152,7 +162,7 @@ public class HoStoreJobActions {
 		});
 	}
 
-	/** On or off and the schedule, as the other store last told them, of each job both have; never an export. */
+	/** On or off and the schedule, as the other store last told them, of each job both have; never an export nor {@link #NOT_SHOWN}. */
 	public Outcome copy(Form form, String user) {
 		if (form.getStoreId() == null || form.getFromStoreId() == null) {
 			throw targetRequired("Choose the store to copy and the store that receives its jobs.");
@@ -170,7 +180,7 @@ public class HoStoreJobActions {
 			Map<String, String> values = new LinkedHashMap<>();
 			for (ErpSyncJobType job : ErpSyncJobType.values()) {
 				StoreJobsState.Job model = from.present(job);
-				if (job.isExport() || model == null || to.present(job) == null) {
+				if (job.isExport() || NOT_SHOWN.contains(job) || model == null || to.present(job) == null) {
 					continue;
 				}
 				values.put(StoreJobOrder.enabledCode(job), model.getEnabled().toString());
@@ -222,6 +232,13 @@ public class HoStoreJobActions {
 			lines.add(line);
 			orders.put(store.getStoreId(), sent);
 		});
+		if (Boolean.TRUE.equals(form.getPreview())) {
+			return new Outcome(lines, skipped);
+		}
+		if (form.getShownStoreIds() != null && !new HashSet<>(form.getShownStoreIds()).equals(orders.keySet())) {
+			throw new HoStoreJobRefusal(HttpStatus.CONFLICT, HoStoreJobRefusal.STORES_CHANGED, "The stores are not the ones shown any more:"
+					+ " look at them again.");
+		}
 		if (!leaving.isEmpty() && !Boolean.TRUE.equals(form.getConfirmed())) {
 			long documents = lines.stream().map(StoreLine::getWaiting).filter(Objects::nonNull).mapToLong(Long::longValue).sum();
 			throw new HoStoreJobRefusal(HttpStatus.CONFLICT, HoStoreJobRefusal.CONFIRM_EXPORT, "The export " + change.getJob()

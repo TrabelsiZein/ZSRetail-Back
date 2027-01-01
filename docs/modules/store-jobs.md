@@ -5,8 +5,8 @@ store may still change them on its own page: **the last change wins**, nothing i
 the headoffice (absent: false): no address, no right, and the stores are not asked for their jobs. A store has no line to write.
 
 Built: step 1 (the store's own jobs, `erp-sync.md`, "A job changed while jobs run"), step 2 (the store tells its jobs and applies the
-orders) and step 3 (the headoffice: its tables, API, rights and switch). **Not built yet**: its page (4), the Stores page (5), "Run now"
-from there (6).
+orders), step 3 (the headoffice: its tables, API, rights and switch) and step 4 (its page, "The page" below). **Not built yet**: the
+Stores page (5), "Run now" from there (6).
 
 ## The rules
 
@@ -95,7 +95,11 @@ Rights, given to ADMIN with the switch only: `read:admin-headoffice-store-jobs`,
 | `PUT /{job}/enabled` | target, `enabled`, `confirmed` | on or off; the schedule stays |
 | `PUT /{job}/schedule` | target, `schedule`, `gapMinutes` | the schedule; on or off stays |
 | `POST /{job}/enabled/send-again`, `POST /{job}/schedule/send-again` | target, `confirmed` | the last value sent to each store, once more |
-| `POST /copy` | `fromStoreId`, `storeId` | on or off and the schedule of each job both stores have, as the first one last told them. **Never an export**; the hours are copied as they are |
+| `POST /copy` | `fromStoreId`, `storeId` | on or off and the schedule of each job both stores have, as the first one last told them. **Never an export**, nor the two jobs the page hides; the hours are copied as they are |
+
+**Seen before it is sent.** Every write takes `preview: true`: the same answer (`sent`, with the hour of each store and the documents waiting, and
+`skipped`), nothing sent nor written, no confirmation asked. The write that follows gives the stores shown, `shownStoreIds`: when the stores
+are others by then (one more, one less), 409 `STORES_CHANGED` and nothing is sent.
 
 A write answers `{sent, skipped, stores}`: each store with its values, the active stores left out and why, and the new list. One write
 at a time; refused, nothing is sent nor written in the history. A value the store already has is sent too: what it told may be 3 minutes
@@ -124,7 +128,7 @@ Refusals `{error, code, params}`, 403 `FORBIDDEN` `{right}`:
 | `TARGET_REQUIRED`, `WRONG_VALUE`, `WRONG_SCHEDULE`, `WRONG_GAP`, `GAP_TOO_LARGE`, `SAME_STORE` (400) | the request |
 | `UNKNOWN_STORE`, `UNKNOWN_JOB` (404) | |
 | `STORE_INACTIVE`, `NOT_CONNECTED`, `TOO_OLD`, `NOT_TOLD`, `NO_ERP`, `JOB_ABSENT`, `NEVER_SENT` (409) | one store: it cannot be sent this. Every store: it is in `skipped` with this reason (an inactive one is not named) |
-| `NO_STORE` `{job, skipped}`, `NOTHING_TO_COPY`, `CONFIRM_EXPORT` (409) | |
+| `NO_STORE` `{job, skipped}`, `NOTHING_TO_COPY`, `CONFIRM_EXPORT`, `STORES_CHANGED` (409) | |
 
 ### The state of a store
 
@@ -133,6 +137,26 @@ Refusals `{error, code, params}`, 403 `FORBIDDEN` `{right}`:
 first one that is true. Each job has its two orders (`enabledOrder`, `scheduleOrder`: value, when, by whom, `APPLIED` / `WAITING` /
 `REFUSED` with its reason / `DIFFERENT`), null when none was sent. `schedulerOn` false: `erp.sync.enabled` is not true in the store's
 file, no job runs by itself there.
+
+## The page (ZSRetail-Front, `views/admin/store-jobs/`)
+
+"Tâches ERP des magasins", menu ERP, with the switch and the read right; also on a headoffice without an ERP of its own.
+
+- **The table**: a row per store, a column per job that one store at least has. A cell: on or off, the schedule, the last run and its result in
+  colour (the whole message in its tooltip), for an export the documents waiting or "non compté", and where its last orders are.
+  The header and the stores stay while it scrolls. Read again every 30 seconds.
+- **Two jobs are hidden** (`IMPORT_SALES_PRICES_AND_DISCOUNTS`, `SYNC_ERP_DELETIONS`): they do nothing at the customers that have them
+  (`HIDDEN_JOBS` of `libs/ho-store-jobs.js`, `HoStoreJobActions.NOT_SHOWN`).
+- **A cell opens the window** of this store and this job: "Ce magasin" or "Tous les magasins", what the store told, its two orders ("Renvoyer" on a
+  refused one and on one changed in the store since), then on / off and the schedule, each with its button. Without the write right: read only.
+- **Every store**: always a preview first, the hour of each store and the stores left out with the reason. **An export turned on**, for one or for
+  all: a red confirmation, the stores and the documents, repeated by its button.
+- "Copier les tâches d'un autre magasin" shows what changes before it is sent. The tab "Historique" is filtered by the server.
+- The filter "À vérifier" looks at the jobs shown: the last run failed (a job that is off counts), an order refused, documents waiting.
+
+The schedule editor (`CronBuilder.vue`, `utils/cronParser.js`) is the one of the store's own page. An expression none of its kinds says exactly
+stays as it is, "Planification personnalisée", until another kind is chosen. "Every hour" is written `0 20 * * * *`; "every N hours" (N from 2)
+has no minute: it counts from the last run (`JobSchedule.next`).
 
 ## The code
 

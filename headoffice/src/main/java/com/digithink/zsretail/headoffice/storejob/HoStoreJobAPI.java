@@ -62,7 +62,10 @@ public class HoStoreJobAPI {
 				: forbidden(ZZDataInitializer.STORE_JOBS_READ_PERMISSION);
 	}
 
-	/** {enabled, storeId | allStores, confirmed}. An export turned on without {confirmed: true}: 409 CONFIRM_EXPORT. */
+	/**
+	 * {enabled, storeId | allStores, confirmed}. An export turned on without {confirmed: true}: 409 CONFIRM_EXPORT. Every write:
+	 * {preview: true} sends nothing and answers what it would send; {shownStoreIds}: refused when the stores are others by now.
+	 */
 	@PutMapping("/{job}/enabled")
 	public ResponseEntity<?> enabled(@PathVariable String job, @RequestBody Form form) {
 		return write(() -> actions.enable(job, form, users.getCurrentUserName()));

@@ -28,6 +28,8 @@ public class HoStoreJobRefusal extends IllegalStateException implements CodedRef
 	public static final String GAP_TOO_LARGE = "GAP_TOO_LARGE";
 	/** 409: every store was asked for and none can be sent it: {job, skipped}. */
 	public static final String NO_STORE = "NO_STORE";
+	/** 409: the stores are not those of the preview any more ({@code shownStoreIds}). */
+	public static final String STORES_CHANGED = "STORES_CHANGED";
 	/** 409: nothing to send again: {store, job}. */
 	public static final String NEVER_SENT = "NEVER_SENT";
 	/** 400: a store copied on itself. */

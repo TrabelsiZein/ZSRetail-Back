@@ -402,6 +402,45 @@ class HoStoreJobAPITest {
 	}
 
 	@Test
+	@DisplayName("A preview sends nothing: the hour of each store and who is left out, an export without a confirmation; then refused when"
+			+ " the stores are not those shown any more")
+	void preview() {
+		Store one = open("S1", 25);
+		Store two = open("S2", 7);
+		store("S3", "3.13.1");
+		Form form = at(toAll(), NIGHTLY);
+		form.setPreview(true);
+		JsonNode answer = ok(api().schedule("IMPORT_CATALOGUE", form));
+		assertEquals("S1 0 20 2 * * *, S2 0 30 2 * * *", sent(answer));
+		assertEquals("S3 TOO_OLD", skipped(answer.get("skipped")));
+		Form export = on(toAll(), true);
+		export.setPreview(true);
+		answer = ok(api().enabled("EXPORT_TICKETS", export));
+		assertEquals(25, answer.get("sent").get(0).get("waiting").asInt());
+		form = to(two);
+		form.setFromStoreId(one.getId());
+		form.setPreview(true);
+		assertEquals(1, ok(api().copy(form)).get("sent").size());
+		form = at(toAll(), "every day");
+		form.setPreview(true);
+		assertEquals("400 WRONG_SCHEDULE", refused(api().schedule("IMPORT_CATALOGUE", form)), "refused as it would be");
+		assertTrue(pulled(one).isEmpty());
+		assertEquals(0, actions());
+
+		Form shown = at(toAll(), NIGHTLY);
+		shown.setShownStoreIds(Arrays.asList(two.getId(), one.getId()));
+		Store late = open("S4", 3);
+		assertEquals("409 STORES_CHANGED", refused(api().schedule("IMPORT_CATALOGUE", shown)));
+		export = confirmed(on(toAll(), true));
+		export.setShownStoreIds(Arrays.asList(one.getId(), two.getId()));
+		assertEquals("409 STORES_CHANGED", refused(api().enabled("EXPORT_TICKETS", export)), "confirmed for two stores, not for a third");
+		assertEquals(0, actions());
+		shown.setShownStoreIds(Arrays.asList(one.getId(), two.getId(), late.getId()));
+		ok(api().schedule("IMPORT_CATALOGUE", shown));
+		assertEquals(1, actions());
+	}
+
+	@Test
 	@DisplayName("Sent again: a new order with the last value of each store, for the stores that had one")
 	void sentAgain() {
 		Store one = open("S1", 0);
@@ -425,15 +464,17 @@ class HoStoreJobAPITest {
 	}
 
 	@Test
-	@DisplayName("Copied: on or off and the schedule of the jobs both stores have, never an export, even one that is on")
+	@DisplayName("Copied: on or off and the schedule of the jobs both stores have, never an export, even one that is on, nor the two jobs"
+			+ " the page does not show")
 	void copied() {
 		Store one = store("S1", "3.14.0");
 		Map<String, String> values = values("IMPORT_CATALOGUE", true, "IMPORT_LOCATIONS", false, "IMPORT_CUSTOMERS", true,
-				"EXPORT_TICKETS", true, "EXPORT_RETURNS", true, "EXPORT_SESSIONS", true);
+				"IMPORT_SALES_PRICES_AND_DISCOUNTS", true, "SYNC_ERP_DELETIONS", true, "EXPORT_TICKETS", true, "EXPORT_RETURNS", true, "EXPORT_SESSIONS", true);
 		values.put("IMPORT_CATALOGUE.schedule", NIGHTLY);
 		tell(one, values, 0);
 		Store two = store("S2", "3.14.0");
-		tell(two, values("IMPORT_CATALOGUE", false, "IMPORT_LOCATIONS", true, "EXPORT_TICKETS", false), 12);
+		tell(two, values("IMPORT_CATALOGUE", false, "IMPORT_LOCATIONS", true, "IMPORT_SALES_PRICES_AND_DISCOUNTS", false,
+				"SYNC_ERP_DELETIONS", false, "EXPORT_TICKETS", false), 12);
 		Form form = to(two);
 		form.setFromStoreId(one.getId());
 		ok(api().copy(form));

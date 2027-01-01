@@ -422,7 +422,7 @@ Aramex and Glovo, as written in Moyens de paiement, comma separated.
    by hand the exports the customer uses (tickets, returns, sessions) and check their schedule: until then nothing reaches the ERP. A
    database that exists keeps its jobs as they are.
 3. The ERP jobs of the stores, from the headoffice: hidden by default. `storejobs.enabled=true` in the headoffice's outside file shows them
-   (its page comes with a later step); nothing in the stores, which must be at 3.14.0. No customer's file has the line yet. Turning on an
+   (ERP › "Tâches ERP des magasins"; who is signed in signs in again to have the right); nothing in the stores, which must be at 3.14.0. No customer's file has the line yet. Turning on an
    export from there sends every document waiting in the store: read the number before confirming (`modules/store-jobs.md`).
 
 ### From an older version: the scripts to run

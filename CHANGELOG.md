@@ -9,11 +9,12 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 First topic: the ERP jobs of the stores managed from the headoffice.
 
 ### Features
-- **The headoffice sees and changes the ERP jobs of its stores** (`docs/modules/store-jobs.md`; its API, the page comes next). Hidden without
+- **The headoffice sees and changes the ERP jobs of its stores** (`docs/modules/store-jobs.md`; its API, and the page "Tâches ERP des magasins"). Hidden without
   `storejobs.enabled=true`. For each store: its jobs, the last run and its result, the documents waiting, the memory. A job is turned on or off, or planned,
   for one store or for all those that have it: an hour of the day with a gap between the stores (10 minutes), an hourly job spread over the 60 minutes. The
   last order can be sent again, and the jobs of another store copied, never its exports. **An export is turned on only once confirmed**, with the stores and
   the number of documents that will leave. One line of history per action. Two rights: `read:` and `write:admin-headoffice-store-jobs`.
+  Every change can be asked as a preview (`preview: true`: nothing is sent), and is refused when the stores are not the ones shown any more.
 
 ### Enhancements
 - **A change of an ERP job is in the events**: turned on or off, or its schedule changed, before and after (`ERP_JOB_CHANGED`, "Tâche ERP modifiée",
@@ -33,7 +34,7 @@ First topic: the ERP jobs of the stores managed from the headoffice.
   Every job is off now; an administrator turns each one on. The databases that exist keep theirs.
 
 ### DB script
-- `db/3.14.0/update.sql`: the version check (3.13.1 / 3.14.0), an empty `release-notes` section and `APP_VERSION` 3.14.0.
+- `db/3.14.0/update.sql`: the version check (3.13.1 / 3.14.0), the `release-notes` section and `APP_VERSION` 3.14.0.
   Section `erp-waiting`: the filtered index `ix_sales_header_erp_waiting` (the tickets waiting for the ERP).
   Section `ho-store-jobs`, a headoffice only: the tables `ho_store_job_order`, `ho_store_job_report` and `ho_store_job_change`.
   One script for the whole version: a step that needs the database adds its section there, never a file beside it.
