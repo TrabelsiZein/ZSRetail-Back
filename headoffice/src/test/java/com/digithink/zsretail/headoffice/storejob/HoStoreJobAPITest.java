@@ -500,8 +500,7 @@ class HoStoreJobAPITest {
 	}
 
 	@Test
-	@DisplayName("Copied: on or off and the schedule of the jobs both stores have, never an export, even one that is on, nor the two jobs"
-			+ " the page does not show")
+	@DisplayName("Copied: on or off and the schedule of the jobs both stores have, never an export, even one that is on")
 	void copied() {
 		Store one = store("S1", "3.14.0");
 		Map<String, String> values = values("IMPORT_CATALOGUE", true, "IMPORT_LOCATIONS", false, "IMPORT_CUSTOMERS", true,
@@ -509,8 +508,7 @@ class HoStoreJobAPITest {
 		values.put("IMPORT_CATALOGUE.schedule", NIGHTLY);
 		tell(one, values, 0);
 		Store two = store("S2", "3.14.0");
-		tell(two, values("IMPORT_CATALOGUE", false, "IMPORT_LOCATIONS", true, "IMPORT_SALES_PRICES_AND_DISCOUNTS", false,
-				"SYNC_ERP_DELETIONS", false, "EXPORT_TICKETS", false), 12);
+		tell(two, values("IMPORT_CATALOGUE", false, "IMPORT_LOCATIONS", true, "EXPORT_TICKETS", false), 12); // no prices: another connector
 		Form form = to(two);
 		form.setFromStoreId(one.getId());
 		ok(api().copy(form));

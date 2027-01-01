@@ -8,8 +8,8 @@ import com.digithink.zsretail.erp.api.ErpConnectorDescriptor;
 
 /**
  * Code cleanup step 7: this connector as it declares itself to erp-api and the application
- * (META-INF/spring.factories of this project): EMTOP's Dynamics NAV / Business Central, keys erp.emtop.*, no ability
- * of its own; the startup summary shows its NAV address. Code cleanup step 8: chosen by erp.connector=emtop only; its
+ * (META-INF/spring.factories of this project): EMTOP's Dynamics NAV / Business Central, keys erp.emtop.*, the only one
+ * that reads sales prices, discounts and the ERP's deletions; the startup summary shows its NAV address. Code cleanup step 8: chosen by erp.connector=emtop only; its
  * keys were renamed from its old prefix, and every old key is refused.
  */
 public class EmtopConnectorDescriptor implements ErpConnectorDescriptor {
@@ -24,7 +24,7 @@ public class EmtopConnectorDescriptor implements ErpConnectorDescriptor {
 
 	@Override
 	public Set<ErpAbility> abilities() {
-		return EnumSet.noneOf(ErpAbility.class);
+		return EnumSet.of(ErpAbility.SALES_PRICES_AND_DISCOUNTS, ErpAbility.DELETION_LOG);
 	}
 
 	/** Its keys up to 2.2.2 (since code cleanup step 8 erp.<name>.*): an old key refuses the startup, naming its new name. */

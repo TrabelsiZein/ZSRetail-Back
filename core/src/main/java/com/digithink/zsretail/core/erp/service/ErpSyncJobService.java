@@ -3,12 +3,15 @@ package com.digithink.zsretail.core.erp.service;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import javax.persistence.EntityManager;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.erp.model.ErpSyncJob;
 import com.digithink.zsretail.core.erp.repository.ErpSyncJobRepository;
 import com.digithink.zsretail.core.erp.util.JobSchedule;
@@ -35,14 +38,27 @@ public class ErpSyncJobService extends _BaseService<ErpSyncJob, Long> {
 	private final ErpSyncJobRepository jobRepository;
 	private final EntityManager entityManager;
 	private final AdminEvents events;
+	/** A field, so the constructor stays as it is; null in the tests that build the service by hand: every job. */
+	@Autowired(required = false)
+	private ApplicationModeService mode;
 
 	@Override
 	protected _BaseRepository<ErpSyncJob, Long> getRepository() {
 		return jobRepository;
 	}
 
+	/** The jobs to run by themselves. 3.14.0: without those the connector does nothing for, which nobody can turn off any more. */
 	public List<ErpSyncJob> findEnabledJobs() {
-		return jobRepository.findByEnabledTrueOrderByJobTypeAsc();
+		return done(jobRepository.findByEnabledTrueOrderByJobTypeAsc());
+	}
+
+	/** 3.14.0: the jobs to show: without those the connector does nothing for ({@link ApplicationModeService#ignoresErpJob}). */
+	public List<ErpSyncJob> findShownJobs() {
+		return done(jobRepository.findAll());
+	}
+
+	private List<ErpSyncJob> done(List<ErpSyncJob> jobs) {
+		return jobs.stream().filter(job -> mode == null || !mode.ignoresErpJob(job.getJobType())).collect(Collectors.toList());
 	}
 
 	/**

@@ -13,6 +13,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,9 +24,12 @@ import org.springframework.core.env.PropertyResolver;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.mock.env.MockEnvironment;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.config.ErpConnectorEnvironmentPostProcessor;
 import com.digithink.zsretail.core.config.InstallationTypeEnvironmentPostProcessor;
 import com.digithink.zsretail.core.config.MachineFileEnvironmentPostProcessor;
+import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
+import com.digithink.zsretail.core.support.TestModes;
 import com.digithink.zsretail.support.Installations;
 import com.digithink.zsretail.support.Starts;
 
@@ -43,7 +47,7 @@ class ErpAbilitiesTest {
 	@DisplayName("Each connector name: its abilities; an unknown name is refused")
 	void byName() {
 		assertEquals(EnumSet.noneOf(ErpAbility.class), ErpAbilities.of("none"));
-		assertEquals(EnumSet.noneOf(ErpAbility.class), ErpAbilities.of("emtop"));
+		assertEquals(EnumSet.of(ErpAbility.SALES_PRICES_AND_DISCOUNTS, ErpAbility.DELETION_LOG), ErpAbilities.of("emtop"));
 		assertEquals(EnumSet.of(ErpAbility.HEAD_OFFICE_STOCK_POINTS, ErpAbility.SUPPLY_INVOICES),
 				ErpAbilities.of("happyness"));
 		// Item variants (ZEN), step 8: the points de stock; step 9: its supply invoices; 3.1.1: the stores' orders
@@ -65,6 +69,24 @@ class ErpAbilitiesTest {
 		assertEquals(Arrays.asList("happyness", "zen"), ErpAbilities.connectorsWith(ErpAbility.SUPPLY_INVOICES));
 		assertEquals(Arrays.asList("happyness", "parafendri", "zen"),
 				ErpAbilities.connectorsWith(ErpAbility.HEAD_OFFICE_STOCK_POINTS));
+	}
+
+	@Test
+	@DisplayName("3.14.0: the two ERP jobs only EMTOP's connector does are ignored with every other one; no other job ever is, and nothing is"
+			+ " without a connector")
+	void ignoredJobs() {
+		for (String connector : Arrays.asList("none", "emtop", "happyness", "parafendri", "zen")) {
+			ApplicationModeService mode = TestModes.of(TestModes.erpOwners(new MockEnvironment().withProperty("node.type", "STORE")
+					.withProperty("erp.connector", connector)));
+			Set<ErpSyncJobType> ignored = EnumSet.noneOf(ErpSyncJobType.class);
+			for (ErpSyncJobType job : ErpSyncJobType.values()) {
+				if (mode.ignoresErpJob(job)) {
+					ignored.add(job);
+				}
+			}
+			assertEquals("none".equals(connector) || "emtop".equals(connector) ? EnumSet.noneOf(ErpSyncJobType.class)
+					: EnumSet.of(ErpSyncJobType.IMPORT_SALES_PRICES_AND_DISCOUNTS, ErpSyncJobType.SYNC_ERP_DELETIONS), ignored, connector);
+		}
 	}
 
 	/** A start the way Spring Boot runs it, the outside file holding these lines. */

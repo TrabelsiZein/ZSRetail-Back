@@ -129,6 +129,7 @@ class StoreJobsRoundTripTest {
 	/** The head office is older, or its switch is off: no part for the jobs in its answer. */
 	private boolean older;
 	private boolean erp = true;
+	private String connector = "none";
 	private boolean broken;
 	private HeadOfficeHeartbeatDTO.StoreJobs known;
 	private StoreJobsDownHandler handler;
@@ -226,7 +227,7 @@ class StoreJobsRoundTripTest {
 		exports.put("tickets", tickets);
 		exports.put("returns", returns);
 		exports.put("sessions", sessions);
-		MockEnvironment environment = new MockEnvironment().withProperty("node.type", "STORE")
+		MockEnvironment environment = new MockEnvironment().withProperty("node.type", "STORE").withProperty("erp.connector", connector)
 				.withProperty("headoffice.url", "http://ho/api").withProperty("headoffice.api-key", "k");
 		ApplicationModeService mode = TestModes.of(erp ? TestModes.erpOwners(environment) : environment);
 		ErpSyncJobService service = mock(ErpSyncJobService.class); // the real one behind it, unless "broken"
@@ -750,6 +751,35 @@ class StoreJobsRoundTripTest {
 		int before = pulls;
 		assertEquals(1, beat());
 		assertEquals(before, pulls);
+	}
+
+	@Test
+	@DisplayName("The jobs its connector does nothing for are not told, and an order for one is refused; EMTOP's store tells them")
+	void ignoredByTheConnector() {
+		ErpSyncJob prices = new ErpSyncJob();
+		prices.setJobType(ErpSyncJobType.IMPORT_SALES_PRICES_AND_DISCOUNTS);
+		prices.setCronExpression(HOURLY);
+		prices.setEnabled(false);
+		prices.setCreatedAt(LocalDateTime.now().minusYears(1));
+		table().save(prices);
+		context.getBean(JdbcTemplate.class).update("UPDATE erp_sync_job SET created_at = ?", LocalDateTime.now().minusYears(1));
+		connector = "zen";
+		start();
+		beat();
+		order("IMPORT_SALES_PRICES_AND_DISCOUNTS.enabled", "true");
+		beat();
+		assertEquals(8, known.getValues().size(), known.getValues().toString());
+		assertFalse(known.getValues().containsKey("IMPORT_SALES_PRICES_AND_DISCOUNTS.enabled"));
+		assertEquals("JOB_ABSENT", refusal("IMPORT_SALES_PRICES_AND_DISCOUNTS.enabled"));
+		assertFalse(job(ErpSyncJobType.IMPORT_SALES_PRICES_AND_DISCOUNTS).getEnabled());
+
+		connector = "emtop";
+		start();
+		beat();
+		order("IMPORT_SALES_PRICES_AND_DISCOUNTS.enabled", "true");
+		beat();
+		assertEquals("true", known.getValues().get("IMPORT_SALES_PRICES_AND_DISCOUNTS.enabled"));
+		assertTrue(job(ErpSyncJobType.IMPORT_SALES_PRICES_AND_DISCOUNTS).getEnabled());
 	}
 
 	@Test

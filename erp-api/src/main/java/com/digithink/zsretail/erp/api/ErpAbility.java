@@ -46,5 +46,14 @@ public enum ErpAbility {
 	 * 3.6.0 (stock in all locations): reading one item's stock in every location of the ERP, live, on demand
 	 * (ErpConnector.fetchLocationStock), so a store may set locationstock.enabled=true. Nothing is stored.
 	 */
-	LOCATION_STOCK
+	LOCATION_STOCK,
+
+	/**
+	 * 3.14.0: reading the ERP's sales prices and discounts (ErpConnector.fetchSalesPrices, fetchSalesDiscounts), the job
+	 * IMPORT_SALES_PRICES_AND_DISCOUNTS. Another connector answers none: the job is neither shown nor run.
+	 */
+	SALES_PRICES_AND_DISCOUNTS,
+
+	/** 3.14.0: reading what was deleted in the ERP (ErpConnector.fetchDeletionLog), the job SYNC_ERP_DELETIONS; as above. */
+	DELETION_LOG
 }

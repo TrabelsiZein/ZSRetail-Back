@@ -9,6 +9,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
 import com.digithink.zsretail.core.model.enumeration.DataDomain;
+import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
 import com.digithink.zsretail.core.model.enumeration.DataOwner;
 import com.digithink.zsretail.core.model.enumeration.NodeType;
 import com.digithink.zsretail.core.model.enumeration.SalesUpstream;
@@ -174,6 +175,15 @@ public class ApplicationModeService {
 		// The descriptor of the connector in effect (an unknown name is refused at startup; core's tests see none)
 		ErpConnectorDescriptor connector = ErpConnectors.descriptor(ErpAbilities.connectorInEffect(environment));
 		return connector != null && connector.abilities().contains(ErpAbility.WHOLE_TICKET_EXPORT);
+	}
+
+	/**
+	 * 3.14.0: true when the ERP connector in effect does nothing for this job (ErpSyncJobType.getNeeds): it is neither shown, here and at the
+	 * head office, nor run. Without a connector: false.
+	 */
+	public boolean ignoresErpJob(ErpSyncJobType job) {
+		ErpConnectorDescriptor connector = ErpConnectors.descriptor(ErpAbilities.connectorInEffect(environment));
+		return job != null && job.getNeeds() != null && connector != null && !connector.abilities().contains(job.getNeeds());
 	}
 
 	/**

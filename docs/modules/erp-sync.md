@@ -344,13 +344,13 @@ abilities (`erp/api/ErpAbility`), read from the environment, so a condition uses
 cleanup step 7 each connector declares its abilities in its descriptor (`ErpConnectorDescriptor`); the table is what
 they declare today.
 
-| Connector | `HEAD_OFFICE_STOCK_POINTS` | `SUPPLY_INVOICES` | `STORE_ORDERS` | `WHOLE_TICKET_EXPORT` | `TRANSFER_RECEPTION` | `LOCATION_STOCK` |
-|---|---|---|---|---|---|---|
-| `none` | — | — | — | — | — | — |
-| `emtop` | — | — | — | — | — | — |
-| `happyness` | yes | yes | — | — | — | — |
-| `parafendri` (3.1.1: stores, and a head office whose catalogue comes from the ERP) | yes (head office catalogue) | — | — | yes | yes (3.6.0) | yes (3.6.0) |
-| `zen` (3.1.0, item variants step 8) | yes | yes (step 9) | yes (3.1.1) | — | — | — |
+| Connector | `HEAD_OFFICE_STOCK_POINTS` | `SUPPLY_INVOICES` | `STORE_ORDERS` | `WHOLE_TICKET_EXPORT` | `TRANSFER_RECEPTION` | `LOCATION_STOCK` | `SALES_PRICES_AND_DISCOUNTS` | `DELETION_LOG` |
+|---|---|---|---|---|---|---|---|---|
+| `none` | — | — | — | — | — | — | — | — |
+| `emtop` | — | — | — | — | — | — | yes | yes |
+| `happyness` | yes | yes | — | — | — | — | — | — |
+| `parafendri` (3.1.1: stores, and a head office whose catalogue comes from the ERP) | yes (head office catalogue) | — | — | yes | yes (3.6.0) | yes (3.6.0) | — | — |
+| `zen` (3.1.0, item variants step 8) | yes | yes (step 9) | yes (3.1.1) | — | — | — | — | — |
 
 - `HEAD_OFFICE_STOCK_POINTS` (was `CATALOGUE_BY_STOCK_POINTS`): the head office keeps several points de stock in its own
   tables (`ho_stock_point`, `ho_stock_point_item`, the points page), filled by the single catalogue job `SYNC_CATALOGUE`. Not
@@ -368,6 +368,14 @@ they declare today.
   (the startup stops otherwise). Every other connector keeps the default: `ErpNotSupportedException`. A connector's read
   exception may implement `ErpCallFailure` (erp-api) so the store tells "not reached" (503) from "refused" (502) without
   naming it. See `docs/modules/location-stock.md`.
+- `SALES_PRICES_AND_DISCOUNTS`, `DELETION_LOG` (3.14.0): the connector reads the sales prices and discounts, and the ERP's log of what was
+  deleted in them. Each one is what a job needs.
+
+**The jobs a connector does nothing for (3.14.0).** A job type may name the ability it needs (`ErpSyncJobType.getNeeds()`):
+`IMPORT_SALES_PRICES_AND_DISCOUNTS` and `SYNC_ERP_DELETIONS` today, every other job is done by every connector that has it. Where the connector in
+effect does not have it (`ApplicationModeService.ignoresErpJob`), the job keeps its row but is **neither shown nor run**: not in "Tâches de synchronisation
+ERP" nor its statistics, not told to the headoffice, and the schedule leaves it out even if its row is on (nobody could turn it off any more). A
+connector that starts to read them declares the ability in its descriptor, and the job is back.
 
 `ErpAbilities.connectorInEffect(env)` (none, emtop, happyness, parafendri, zen) is the value of `erp.connector`;
 `hasConnector(env)` is true for any connector but none. A new ability is added there when the code needs it, never a test on
@@ -495,7 +503,7 @@ step as before. The same page is asked again: no cursor or checkpoint moves befo
 succeeds on the retry records no failed read. Another failure (an answer refused) is not retried. The connectors
 keep the I/O error as the cause of their read exception: ZEN (`ZenReadException`) and Happyness
 (`NavPosPagesReadException`, `NavPosPagesReadRetryTest` in network-tests: the real client, a connect timeout read
-again). EMTOP has no catalogue source (no ability): its catalogue does not go through the engine, so no retry there.
+again). EMTOP has no catalogue source (`HEAD_OFFICE_STOCK_POINTS` not declared): its catalogue does not go through the engine, so no retry there.
 Tests: `CatalogueReadRetryTest`, `NavPosPagesReadRetryTest`.
 
 **Item images (3.1.1)**: the job's last part, `images`, after the barcodes, whenever the items part ran

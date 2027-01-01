@@ -4,13 +4,11 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -45,9 +43,6 @@ public class HoStoreJobActions {
 	/** The minutes between two stores at an hour of the day, when the request does not say. */
 	static final int DEFAULT_GAP = 10;
 	static final int MAX_GAP = 12 * 60;
-	/** Not on the head office's page (they do nothing at the customers that have it): never changed by a copy, which would not be seen. */
-	private static final Set<ErpSyncJobType> NOT_SHOWN = EnumSet.of(ErpSyncJobType.IMPORT_SALES_PRICES_AND_DISCOUNTS,
-			ErpSyncJobType.SYNC_ERP_DELETIONS);
 
 	/** The body of every action; each one reads its own fields. */
 	@Data
@@ -183,7 +178,7 @@ public class HoStoreJobActions {
 		});
 	}
 
-	/** On or off and the schedule, as the other store last told them, of each job both have; never an export nor {@link #NOT_SHOWN}. */
+	/** On or off and the schedule, as the other store last told them, of each job both have; never an export. */
 	public Outcome copy(Form form, String user) {
 		if (form.getStoreId() == null || form.getFromStoreId() == null) {
 			throw targetRequired("Choose the store to copy and the store that receives its jobs.");
@@ -201,7 +196,7 @@ public class HoStoreJobActions {
 			Map<String, String> values = new LinkedHashMap<>();
 			for (ErpSyncJobType job : ErpSyncJobType.values()) {
 				StoreJobsState.Job model = from.present(job);
-				if (job.isExport() || NOT_SHOWN.contains(job) || model == null || to.present(job) == null) {
+				if (job.isExport() || model == null || to.present(job) == null) {
 					continue;
 				}
 				values.put(StoreJobOrder.enabledCode(job), model.getEnabled().toString());

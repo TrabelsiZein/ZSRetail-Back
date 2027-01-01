@@ -29,6 +29,9 @@ First topic: the ERP jobs of the stores managed from the headoffice.
   waiting for each export every time. A change from the headoffice is the store's own locked change, its event says "par le headoffice"; one that
   cannot be applied is refused with its reason; the same one twice changes nothing. The store's page still changes a job: the last change wins.
 - The heartbeat has the memory of the store's Tomcat (used and maximum, MB), to be shown on the Stores page.
+- **The ERP jobs page shows only the jobs the store's connector does** (`docs/modules/erp-sync.md`): "Import des prix et des remises" and "Prix et remises
+  supprimés dans l'ERP" are read by EMTOP's connector alone. Elsewhere they are neither shown nor run, nor told to the headoffice. The connector says it
+  (abilities `SALES_PRICES_AND_DISCOUNTS` and `DELETION_LOG`), no fixed list.
 
 ### Fixes
 - **A change of an ERP job made while it runs is kept.** The scheduler and "Run now" wrote the whole job read before the run at its end: a job turned

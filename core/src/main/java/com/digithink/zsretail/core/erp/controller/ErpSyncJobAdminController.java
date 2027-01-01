@@ -58,11 +58,12 @@ public class ErpSyncJobAdminController {
 	private final com.digithink.zsretail.core.erp.service.ErpJobStatisticsService statisticsService;
 	private final ErpJobRuns runs;
 
+	/** 3.14.0: without the jobs the connector in effect does nothing for. */
 	@GetMapping
 	public ResponseEntity<List<ErpSyncJobViewDTO>> getJobs() {
 		ensureAdminAccess();
 
-		List<ErpSyncJob> jobs = new ArrayList<>(jobService.findAll());
+		List<ErpSyncJob> jobs = new ArrayList<>(jobService.findShownJobs());
 		jobs.sort(Comparator.comparing(ErpSyncJob::getJobType));
 		Map<ErpSyncJobType, String> checkpointCodes = ErpSyncCheckpointService.getCheckpointCodes();
 

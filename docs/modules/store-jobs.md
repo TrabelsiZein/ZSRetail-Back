@@ -118,7 +118,7 @@ Rights, given to ADMIN with the switch only: `read:admin-headoffice-store-jobs`,
 | `PUT /{job}/schedule` | target, `schedule`, `gapMinutes` | the schedule; on or off stays |
 | `POST /{job}/enabled/send-again`, `POST /{job}/schedule/send-again` | target, `confirmed` | the last value sent to each store, once more |
 | `POST /{job}/run` | `storeId`, `confirmed` | one run now ("Run now"); `allStores`: refused |
-| `POST /copy` | `fromStoreId`, `storeId` | on or off and the schedule of each job both stores have, as the first one last told them. **Never an export**, nor the two jobs the page hides; the hours are copied as they are |
+| `POST /copy` | `fromStoreId`, `storeId` | on or off and the schedule of each job both stores have, as the first one last told them. **Never an export**; the hours are copied as they are |
 
 **Seen before it is sent.** Every write takes `preview: true`: the same answer (`sent`, with the hour of each store and the documents waiting, and
 `skipped`), nothing sent nor written, no confirmation asked. The write that follows gives the stores shown, `shownStoreIds`: when the stores
@@ -186,8 +186,9 @@ order to turn it off on its way), `RUN_ASKED` (one is waiting or running). An ol
 - **The table**: a row per store, a column per job that one store at least has. A cell: on or off, the schedule, the last run and its result in
   colour (the whole message in its tooltip), for an export the documents waiting or "non compté", and where its last orders are.
   The header and the stores stay while it scrolls. Read again every 30 seconds.
-- **Two jobs are hidden** (`IMPORT_SALES_PRICES_AND_DISCOUNTS`, `SYNC_ERP_DELETIONS`): they do nothing at the customers that have them
-  (`HIDDEN_JOBS` of `libs/ho-store-jobs.js`, `HoStoreJobActions.NOT_SHOWN`).
+- **A job the store's ERP connector does nothing for is not shown**: the store does not tell it, so it has no column, no copy and no order (an order
+  for it is refused, `JOB_ABSENT`). Today `IMPORT_SALES_PRICES_AND_DISCOUNTS` and `SYNC_ERP_DELETIONS` everywhere but at EMTOP. The rule is the store's own
+  (`ApplicationModeService.ignoresErpJob`, `erp-sync.md`, "The jobs a connector does nothing for"); no list of hidden jobs in the headoffice nor in the page.
 - **A cell opens the window** of this store and this job: "Ce magasin" or "Tous les magasins", what the store told, its two orders ("Renvoyer" on a
   refused one and on one changed in the store since), then on / off and the schedule, each with its button. Without the write right: read only.
 - **Every store**: always a preview first, the hour of each store and the stores left out with the reason. **An export turned on**, for one or for

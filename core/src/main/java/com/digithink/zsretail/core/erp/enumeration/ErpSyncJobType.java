@@ -1,5 +1,7 @@
 package com.digithink.zsretail.core.erp.enumeration;
 
+import com.digithink.zsretail.erp.api.ErpAbility;
+
 /**
  * Job types representing scheduled ERP synchronization routines.
  */
@@ -33,6 +35,12 @@ public enum ErpSyncJobType {
 	/** 3.14.0: it sends documents to the ERP: a head office turns it on in a store only once confirmed, and never copies it. */
 	public boolean isExport() {
 		return this == EXPORT_TICKETS || this == EXPORT_RETURNS || this == EXPORT_SESSIONS || this == POST_STORE_ORDERS;
+	}
+
+	/** 3.14.0: without this ability of the connector the job does nothing (ApplicationModeService.ignoresErpJob); null: every one does it. */
+	public ErpAbility getNeeds() {
+		return this == IMPORT_SALES_PRICES_AND_DISCOUNTS ? ErpAbility.SALES_PRICES_AND_DISCOUNTS
+				: this == SYNC_ERP_DELETIONS ? ErpAbility.DELETION_LOG : null;
 	}
 }
 

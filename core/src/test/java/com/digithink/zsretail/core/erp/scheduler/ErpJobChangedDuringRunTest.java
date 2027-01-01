@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 
 import javax.persistence.EntityManager;
 import javax.persistence.EntityManagerFactory;
@@ -32,9 +33,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.http.ResponseEntity;
 import org.springframework.orm.jpa.EntityManagerHolder;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.digithink.zsretail.core.config.ApplicationModeService;
 import com.digithink.zsretail.core.erp.controller.ErpSyncJobAdminController;
 import com.digithink.zsretail.core.erp.dto.ErpSyncJobViewDTO;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
@@ -273,6 +277,30 @@ class ErpJobChangedDuringRunTest {
 		assertNull(now(id).getNextRunAt());
 		assertNotNull(now(id).getLastRunAt());
 		assertTrue(log.rows.isEmpty());
+	}
+
+	@Test
+	@DisplayName("A job the connector does nothing for: not in the list, and not run though it is on; the others are")
+	void ignoredByTheConnector() {
+		ApplicationModeService mode = mock(ApplicationModeService.class);
+		when(mode.ignoresErpJob(ErpSyncJobType.SYNC_ERP_DELETIONS)).thenReturn(true);
+		ErpSyncJobService target = AopTestUtils.getTargetObject(service);
+		Object before = ReflectionTestUtils.getField(target, "mode");
+		ReflectionTestUtils.setField(target, "mode", mode);
+		try {
+			Long deletions = due(ErpSyncJobType.SYNC_ERP_DELETIONS);
+			due(ErpSyncJobType.IMPORT_CATALOGUE);
+			assertEquals(Collections.singletonList(ErpSyncJobType.IMPORT_CATALOGUE),
+					api.getJobs().getBody().stream().map(ErpSyncJobViewDTO::getJobType).collect(Collectors.toList()));
+			scheduler.pollJobs();
+			assertEquals(Collections.singletonList(ErpSyncJobType.IMPORT_CATALOGUE), ran);
+			assertNull(now(deletions).getLastRunAt());
+		} finally {
+			ReflectionTestUtils.setField(target, "mode", before);
+		}
+		scheduler.pollJobs();
+		assertEquals(2, ran.size(), "a connector that does it: run");
+		assertEquals(2, api.getJobs().getBody().size());
 	}
 
 	@Test

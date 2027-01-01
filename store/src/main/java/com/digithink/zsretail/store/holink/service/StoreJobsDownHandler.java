@@ -14,6 +14,7 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
 
 import javax.annotation.PreDestroy;
 
@@ -123,8 +124,10 @@ public class StoreJobsDownHandler extends SentValuesDownHandler {
 	// ─── What is told ────────────────────────────────────────────────
 
 	/** The jobs of this store; none without an ERP, whatever its table still holds. */
+	/** As its own page shows them: without those its connector does nothing for. */
 	private List<ErpSyncJob> present() {
-		return mode.hasErp() ? jobs.findAll() : Collections.emptyList();
+		return !mode.hasErp() ? Collections.emptyList() : jobs.findAll().stream().filter(job -> !mode.ignoresErpJob(job.getJobType()))
+				.collect(Collectors.toList());
 	}
 
 	@Override
@@ -293,7 +296,7 @@ public class StoreJobsDownHandler extends SentValuesDownHandler {
 		if (!mode.hasErp()) {
 			throw new StoreJobRefusal(StoreJobRefusal.NO_ERP, "This store has no ERP.", name, received.getValue());
 		}
-		return jobs.findByJobType(order.getJob()).orElseThrow(() -> new StoreJobRefusal(StoreJobRefusal.JOB_ABSENT,
+		return jobs.findByJobType(order.getJob()).filter(job -> !mode.ignoresErpJob(job.getJobType())).orElseThrow(() -> new StoreJobRefusal(StoreJobRefusal.JOB_ABSENT,
 				"This store has no ERP job " + name + ".", name, received.getValue()));
 	}
 
