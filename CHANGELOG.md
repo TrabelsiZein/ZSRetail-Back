@@ -15,6 +15,7 @@ First topic: the ERP jobs of the stores managed from the headoffice.
   last order can be sent again, and the jobs of another store copied, never its exports. **An export is turned on only once confirmed**, with the stores and
   the number of documents that will leave. One line of history per action. Two rights: `read:` and `write:admin-headoffice-store-jobs`.
   Every change can be asked as a preview (`preview: true`: nothing is sent), and is refused when the stores are not the ones shown any more.
+  An export turned on whose schedule does not come in the next 24 hours: the preview and the confirmation give the date (`notBefore`).
 
 ### Enhancements
 - **A change of an ERP job is in the events**: turned on or off, or its schedule changed, before and after (`ERP_JOB_CHANGED`, "Tâche ERP modifiée",
@@ -32,6 +33,8 @@ First topic: the ERP jobs of the stores managed from the headoffice.
 - A job that is off has no next run any more after a "Run now".
 - **A new store database starts no export by itself**: the exports of the returns and of the sessions were on at the first start (EMTOP, Happyness).
   Every job is off now; an administrator turns each one on. The databases that exist keep theirs.
+- **A new store database plans the export of the tickets every hour**, as the two other exports: it was once a year, on 1 January, so turning it on
+  sent nothing. Still off. The databases that exist keep their schedule.
 
 ### DB script
 - `db/3.14.0/update.sql`: the version check (3.13.1 / 3.14.0), the `release-notes` section and `APP_VERSION` 3.14.0.

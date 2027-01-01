@@ -45,6 +45,8 @@ public class HoStoreJobHistory {
 		private Map<String, String> values;
 		/** An export turned on: the documents that waited there, as last told; absent: not known. */
 		private Long waiting;
+		/** A preview only, an export turned on: its next run when it is more than 24 hours away, nothing leaves before; else absent. */
+		private String notBefore;
 	}
 
 	private static final ObjectMapper MAPPER = new ObjectMapper();

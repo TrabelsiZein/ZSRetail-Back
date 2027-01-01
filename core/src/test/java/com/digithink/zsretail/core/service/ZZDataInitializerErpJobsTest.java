@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.LinkedHashMap;
@@ -42,5 +44,24 @@ class ZZDataInitializerErpJobsTest {
 		assertTrue(saved.containsKey(ErpSyncJobType.EXPORT_TICKETS) && saved.containsKey(ErpSyncJobType.EXPORT_RETURNS)
 				&& saved.containsKey(ErpSyncJobType.EXPORT_SESSIONS));
 		saved.values().forEach(job -> assertFalse(job.getEnabled(), job.getJobType().name()));
+		for (ErpSyncJobType export : new ErpSyncJobType[] { ErpSyncJobType.EXPORT_TICKETS, ErpSyncJobType.EXPORT_RETURNS,
+				ErpSyncJobType.EXPORT_SESSIONS }) {
+			assertEquals("0 0 * * * *", saved.get(export).getCronExpression(), export + ": every hour once turned on");
+		}
+	}
+
+	@Test
+	@DisplayName("A database that has its jobs keeps them as they are, the tickets planned once a year included")
+	void existingJobsKept() {
+		ErpSyncJobRepository table = mock(ErpSyncJobRepository.class);
+		ErpSyncJob yearly = new ErpSyncJob();
+		yearly.setCronExpression("0 0 0 1 1 *");
+		when(table.findByJobType(any())).thenReturn(Optional.of(yearly));
+		ZZDataInitializer initializer = new ZZDataInitializer();
+		ReflectionTestUtils.setField(initializer, "applicationModeService", TestModes.erp());
+		ReflectionTestUtils.setField(initializer, "erpSyncJobRepository", table);
+		ReflectionTestUtils.invokeMethod(initializer, "initErpSyncJobs");
+		verify(table, never()).save(any());
+		assertEquals("0 0 0 1 1 *", yearly.getCronExpression());
 	}
 }

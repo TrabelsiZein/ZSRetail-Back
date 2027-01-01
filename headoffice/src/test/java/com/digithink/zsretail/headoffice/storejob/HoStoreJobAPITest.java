@@ -402,6 +402,42 @@ class HoStoreJobAPITest {
 	}
 
 	@Test
+	@DisplayName("An export turned on with a schedule that does not come in the next 24 hours: the preview and the confirmation say when it"
+			+ " does; the schedule sent before it counts; the history does not keep it")
+	void notBefore() {
+		LocalDateTime now = LocalDateTime.of(2027, 1, 1, 10, 0);
+		assertEquals("2028-01-01T00:00", HoStoreJobActions.notBefore("0 0 0 1 1 *", now));
+		assertEquals("2027-01-03T02:20", HoStoreJobActions.notBefore("0 20 2 * * 0", now));
+		for (String soon : Arrays.asList(HOURLY, NIGHTLY, "0 */15 * * * *", "0 0 */12 * * *", "0 0 10 * * *")) {
+			assertNull(HoStoreJobActions.notBefore(soon, now), soon);
+		}
+
+		LocalDateTime day = LocalDateTime.now().plusDays(10).toLocalDate().atStartOfDay();
+		Store late = store("S1", "3.14.0");
+		Map<String, String> values = values("EXPORT_TICKETS", false);
+		values.put("EXPORT_TICKETS.schedule", "0 0 0 " + day.getDayOfMonth() + " " + day.getMonthValue() + " *");
+		tell(late, values, 7);
+		open("S2", 5);
+		Form form = on(toAll(), true);
+		form.setPreview(true);
+		JsonNode sent = ok(api().enabled("EXPORT_TICKETS", form)).get("sent");
+		assertEquals(day.toString(), sent.get(0).get("notBefore").asText());
+		assertEquals(7, sent.get(0).get("waiting").asInt());
+		assertFalse(sent.get(1).has("notBefore"), "every hour");
+		JsonNode stores = JSON.valueToTree(api().enabled("EXPORT_TICKETS", on(toAll(), true)).getBody()).get("params").get("stores");
+		assertEquals(day.toString(), stores.get(0).get("notBefore").asText());
+		assertTrue(stores.get(1).get("notBefore").isNull());
+
+		ok(api().enabled("EXPORT_TICKETS", confirmed(on(toAll(), true))));
+		assertFalse(history(null, null, new ChangeFilter()).get("rows").get(0).get("stores").get(0).has("notBefore"));
+
+		ok(api().schedule("EXPORT_TICKETS", at(to(late), HOURLY)));
+		form = on(to(late), true);
+		form.setPreview(true);
+		assertFalse(ok(api().enabled("EXPORT_TICKETS", form)).get("sent").get(0).has("notBefore"), "its new schedule is on its way");
+	}
+
+	@Test
 	@DisplayName("A preview sends nothing: the hour of each store and who is left out, an export without a confirmation; then refused when"
 			+ " the stores are not those shown any more")
 	void preview() {

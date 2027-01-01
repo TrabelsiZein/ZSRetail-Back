@@ -23,7 +23,8 @@ Stores page (5), "Run now" from there (6).
 7. **An empty database starts no export.** A database made again has no cursor and is sent every order of before: an order made before
    the job's row (`created_at`) is refused, `NEW_DATABASE`. "Send again" makes a new one. The clocks of the store and of the headoffice
    are compared: a store whose clock is ahead refuses an order made in the first minutes. And a new database has every job off
-   (`ZZDataInitializer`; the exports of returns and sessions were on for EMTOP and Happyness before 3.14.0).
+   (`ZZDataInitializer`; the exports of returns and sessions were on for EMTOP and Happyness before 3.14.0), the three exports planned
+   every hour. **A database made before 3.14.0 keeps its tickets planned once a year** (`0 0 0 1 1 *`), on or off.
 
 ## An order
 
@@ -107,8 +108,11 @@ old, and it changes nothing there.
 
 **An export is turned on only once confirmed** (`EXPORT_TICKETS`, `EXPORT_RETURNS`, `EXPORT_SESSIONS`, `POST_STORE_ORDERS`), for one store,
 for all, and when "on" is sent again. Without `confirmed: true`: 409 `CONFIRM_EXPORT` `{job, documents, stores: [{storeId, code, name,
-enabled, schedule, waiting, waitingAt}]}`. `documents` is the sum of what the stores last counted; `waiting` null: not counted (always so
+enabled, schedule, notBefore, waiting, waitingAt}]}`. `documents` is the sum of what the stores last counted; `waiting` null: not counted (always so
 for `POST_STORE_ORDERS`), so the sum may be too small. Turning one off, or changing its schedule, asks nothing.
+
+**`notBefore`**, there and on each store of the preview's `sent`: the next run of an export turned on, when its schedule does not come in the next
+24 hours (the one on its way, else the one the store told): nothing leaves before it. Absent otherwise. Not kept in the history.
 
 **One schedule for every store** (`ScheduleSpread`, the stores by code):
 
@@ -150,7 +154,8 @@ file, no job runs by itself there.
 - **A cell opens the window** of this store and this job: "Ce magasin" or "Tous les magasins", what the store told, its two orders ("Renvoyer" on a
   refused one and on one changed in the store since), then on / off and the schedule, each with its button. Without the write right: read only.
 - **Every store**: always a preview first, the hour of each store and the stores left out with the reason. **An export turned on**, for one or for
-  all: a red confirmation, the stores and the documents, repeated by its button.
+  all: a red confirmation, the stores and the documents, repeated by its button. A store whose export does not run in the next 24 hours
+  (`notBefore`): said above the button and on its line, with the date, "changez d'abord la planification"; its documents are not in the button.
 - "Copier les tâches d'un autre magasin" shows what changes before it is sent. The tab "Historique" is filtered by the server.
 - The filter "À vérifier" looks at the jobs shown: the last run failed (a job that is off counts), an order refused, documents waiting.
 

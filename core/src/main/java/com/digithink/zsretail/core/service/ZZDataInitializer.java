@@ -1707,10 +1707,9 @@ public class ZZDataInitializer {
 				"Hourly import of sales prices and discounts", false);
 		createErpJob("0 50 * * * *", ErpSyncJobType.SYNC_ERP_DELETIONS,
 				"Sync deletions from ERP Log (Sales Price, Sales Discount)", false);
-		createErpJob("0 0 0 1 1 *", ErpSyncJobType.EXPORT_TICKETS,
-				"Template job for exporting tickets (disabled by default)", false);
 		// 3.14.0: no export starts by itself on a new database, whatever the connector (the returns and the sessions did, but for a
-		// connector posting tickets whole): an administrator turns each one on
+		// connector posting tickets whole): an administrator turns each one on. The tickets every hour too (they were planned once a year)
+		createErpJob("0 0 * * * *", ErpSyncJobType.EXPORT_TICKETS, "Export tickets to ERP (runs every 1 hour)", false);
 		createErpJob("0 0 * * * *", ErpSyncJobType.EXPORT_RETURNS, "Export returns to ERP (runs every 1 hour)", false);
 		createErpJob("0 0 * * * *", ErpSyncJobType.EXPORT_SESSIONS, "Export sessions to ERP (runs every 1 hour)", false);
 	}

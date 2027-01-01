@@ -1,5 +1,7 @@
 package com.digithink.zsretail.headoffice.storejob;
 
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
@@ -21,6 +23,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.digithink.zsretail.core.config.ConditionalOnInstallation;
 import com.digithink.zsretail.core.config.Installation;
 import com.digithink.zsretail.core.erp.enumeration.ErpSyncJobType;
+import com.digithink.zsretail.core.erp.util.JobSchedule;
 import com.digithink.zsretail.core.storejob.StoreJobOrder;
 import com.digithink.zsretail.headoffice.storejob.HoStoreJobHistory.StoreLine;
 import com.digithink.zsretail.headoffice.storejob.model.HoStoreJobChange;
@@ -225,8 +228,10 @@ public class HoStoreJobActions {
 				StoreJobOrder order = StoreJobOrder.read(code, value);
 				if (order.getJob().isExport() && Boolean.TRUE.equals(order.getEnabled())) {
 					StoreJobsState.Job job = store.present(order.getJob());
+					Map<String, Object> shown = leaving(store, job);
 					line.setWaiting(job.getWaiting());
-					leaving.add(leaving(store, job));
+					line.setNotBefore(Boolean.TRUE.equals(form.getPreview()) ? (String) shown.get("notBefore") : null);
+					leaving.add(shown);
 				}
 			});
 			lines.add(line);
@@ -261,11 +266,18 @@ public class HoStoreJobActions {
 		line.put("code", store.getCode());
 		line.put("name", store.getName());
 		line.put("enabled", job.getEnabled());
-		line.put("schedule", order != null && order.getState() == StoreJobsState.OrderState.WAITING ? order.getValue()
-				: job.getSchedule());
+		String schedule = order != null && order.getState() == StoreJobsState.OrderState.WAITING ? order.getValue() : job.getSchedule();
+		line.put("schedule", schedule);
+		line.put("notBefore", notBefore(schedule, LocalDateTime.now()));
 		line.put("waiting", job.getWaiting());
 		line.put("waitingAt", store.getWaitingAt());
 		return line;
+	}
+
+	/** The next run with this schedule when it is more than 24 hours away ("once a year"): nothing leaves before it; else null. */
+	static String notBefore(String schedule, LocalDateTime now) {
+		LocalDateTime next = JobSchedule.next(schedule, now);
+		return next.isAfter(now.plusHours(24)) ? next.truncatedTo(ChronoUnit.SECONDS).toString() : null;
 	}
 
 	/** The one store asked for, or every active one that can be sent an order for this job; the others in {@code skipped}. */
