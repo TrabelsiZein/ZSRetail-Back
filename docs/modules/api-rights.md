@@ -19,7 +19,8 @@ states**, in one file, and one guard stands in front of all of them.
 - Open on purpose: the sale, the held ticket, the return, the exchange, the own session, the drawer, the cash movement, the badge, the "Gestion"
   visit, the member created at the till, the till's prices and events. They keep the checks they make themselves (till rights, badge).
 - `/ho/**` is another door, with the key of the store (`HeadOfficeApiSecurityConfig`): the guard is not on it, the list only says so.
-- The reads (`GET`) are not in the list. No `GET` changes anything.
+- The reads (`GET`) are not in the list, but the Excel files of the lists (3.14.0, their own block, `list-exports.md`): a read that has a line is guarded as the
+  others, every other read passes. No `GET` changes anything.
 
 **A new address**: add its line. Until then `ApiRightsListTest` fails (store and headoffice), and at run time it is treated as a missing right.
 The test also fails on a line whose address is gone and on a right that no role can have.

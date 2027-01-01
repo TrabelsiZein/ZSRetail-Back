@@ -86,6 +86,8 @@ The store's side menu (`src/navigation/vertical/index.js`), in this order: **Tab
 
   An optional column only when a row fills it (`libs/tickets-export.js`); file `tickets-<from>_<to>.xlsx` of the
   period. Checked by `TicketsHistoryExportTest` and `tools/excel-exports-check.mjs`.
+  3.14.0: the button is a menu of two files, this one and **"Tickets avec lignes"**, one row per item line (`docs/modules/list-exports.md`, which
+  also has the Excel files of the headoffice's lists).
 
 ### ERP Communications Page (`ErpCommunications.vue`)
 **Features:**

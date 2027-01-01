@@ -84,6 +84,10 @@ DELETE FROM APP_RELEASE_NOTES WHERE version = '3.14.0';
 INSERT INTO APP_RELEASE_NOTES (version, type, description) VALUES
 ('3.14.0', 'NEW', N'Tâches ERP des magasins gérées par le headoffice, là où cette fonction est activée : une page montre les tâches de chaque magasin, leur planification, leur dernière exécution et les documents en attente. Le headoffice active, désactive ou planifie une tâche pour un magasin ou pour tous. Un envoi vers l''ERP ne s''active qu''après une confirmation. Le magasin peut toujours changer ses tâches : le dernier changement compte.'),
 ('3.14.0', 'NEW', N'Le headoffice peut exécuter maintenant une tâche ERP activée d''un magasin en ligne, et en voir le résultat. Pour un envoi vers l''ERP, le nombre de documents en attente est confirmé avant. Une demande que le magasin n''a pas reçue dans les 15 minutes expire.'),
+('3.14.0', 'NEW', N'Headoffice : les listes des tickets, des retours, des bons et des sessions ont un bouton « Exporter Excel ». Le fichier contient toutes les lignes des filtres choisis, avec le magasin. Les tickets et les retours existent aussi avec le détail des articles. Un fichier a 50 000 lignes au plus : au-delà, la page demande de réduire les filtres.'),
+('3.14.0', 'NEW', N'Magasin : l''historique des tickets propose un deuxième fichier Excel, « Tickets avec lignes », avec une ligne par article vendu. Le fichier habituel ne change pas.'),
+('3.14.0', 'IMPROVE', N'Headoffice, page Magasins : des filtres par statut, par version et « À vérifier », qui montre les magasins qui n''ont pas reçu ou ont refusé quelque chose. La colonne « Point de stock » n''est plus affichée quand aucun magasin n''en a besoin.'),
+('3.14.0', 'IMPROVE', N'Headoffice, utilisateurs et vendeurs des magasins : la recherche et l''état sont maintenant dans « Filtres », avec les autres filtres.'),
 ('3.14.0', 'FIX', N'Une tâche ERP ne s''exécute plus deux fois en même temps : si elle est déjà en cours, la page le dit.'),
 ('3.14.0', 'IMPROVE', N'La page des tâches ERP ne montre plus les tâches que la connexion à l''ERP du magasin ne fait pas.');
 GO

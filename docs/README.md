@@ -72,7 +72,9 @@ without `companyinfo.enabled=true` there) ·
 `store-users` (3.13.0: the users and the roles of the stores managed from the headoffice, hidden without `user.enabled=true` there,
 `ownership.users=HEAD_OFFICE` at a store: the rules, the first password, a switch-off with an open session, the API, the states) ·
 `store-jobs` (3.14.0, in progress: the ERP jobs of the stores seen and changed from the headoffice, hidden without `storejobs.enabled=true`
-there; built: what a store tells, the orders it applies or refuses, the documents waiting, the headoffice's tables, API and page)
+there; built: what a store tells, the orders it applies or refuses, the documents waiting, the headoffice's tables, API and page, "run now") ·
+`list-exports` (3.14.0: the Excel files of the headoffice's lists, tickets and returns with or without lines, vouchers, sessions, and
+"Tickets avec lignes" in a store: the rules, the limit of 50,000 rows, the columns, how to add a list)
 
 ## Specs and plans
 

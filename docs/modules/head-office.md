@@ -527,6 +527,10 @@ The head office keeps one record per store; a store's API key (task 1.3) identif
 **Frontend**: page `src/views/admin/headoffice/StoresManagement.vue`, route `admin-headoffice-stores` (`/headoffice/stores` since task 1.6, `meta.resource` checked by CASL), menu group **Network** → **Stores** of the head office menu.
 - Columns: code, name, kind, status, last contact, version. Status is the computed badge (ONLINE green, OFFLINE red, NEVER light grey, INACTIVE dark; `store-status.js`); last contact shows the date and time and "x min ago" under it (task 1.5). The list refreshes silently every 30 s while the page is open (no spinner, no toast; a load in progress is not doubled), stopped when the page is left. Actions: create, edit (code read-only), deactivate / activate, regenerate key (with confirmation), delete (shown only while `lastContact` is empty).
 - After create or regenerate, a dialog shows the key once, with a copy button (Clipboard API on HTTPS or localhost, otherwise copy from the selected field: plain HTTP on the LAN has no Clipboard API) and the warning that it cannot be shown again.
+- 3.14.0, the card "Filtres" (`store-filters.js`, done in the page): the search (code, name), the status, the version the stores reported (one, or "older than
+  the headoffice"), and "À vérifier": a list sent and not received or refused, a setting or company information the store waits for or refused, or its
+  catalogue stopped; a setting received then changed by the store is not. The orders of the ERP jobs are not in it (`store-jobs.md`, their own page).
+  The card says how many stores are shown out of all.
 - On a store: the route is redirected to `home` like every head office route, the store menu has no Network group, and the Roles page lists no head office permission (task 1.6, "Head office pages and menu").
 - Permissions: ADMIN only, by default. Since task 1.6 a head office tops up its ADMIN role at startup (see "Seed on a new database"), also for a database created before; log out and in afterwards (abilities are built at login).
 
@@ -1804,7 +1808,8 @@ isHeadOfficeStockPoints`); hidden on a store and on every other head office):
   Item cards (`fromStockPointItems`: `point`, `pointStatus=ALL`); its API (`GET .../stock-points/items` and
   `/items/{rowId}`, `HoStockPointItemsService`, `findRows` / `findRowsSearched`) and the permission
   `read:admin-headoffice-stock-point-items` are gone (a role row that has it stays, unread).
-- **Stores page**: a column "Point de stock" (a warning badge when the store has none), a select next to the ERP
+- **Stores page**: a column "Point de stock" (a warning badge when the store has none; 3.14.0, `stockPointColumnShown`: hidden when no store has
+  a point and every store that ever connected reads its items from the ERP itself, such a store shows "-"), a select next to the ERP
   customer number at creation and in edit (the active points with items, and "None"); changing the point of an existing
   store asks a confirmation saying the items of the previous and the new point, with their barcodes, are sent to it again
   (ZSRetail-Front release/2.3.0, stock point copies), then `PUT .../stock-point`.
@@ -2561,7 +2566,7 @@ The head office home hides these last two cards.
 
 The three permissions are in `ZZDataInitializer.HEAD_OFFICE_ADMIN_PERMISSIONS` (and the copy in `ZZDataInitializerRolesTest`); an existing head office ADMIN role gets them at the next start (`addMissingHeadOfficePermissions`). The frontend must add the three routes with these exact names, so the two lists stay equal.
 
-**Head office pages** (task 2.5 frontend): `src/views/admin/headoffice/HeadOfficeTicketsHistory.vue`, `HeadOfficeSessionsHistory.vue`, `HeadOfficeReturns.vue`, shared code in `consolidated-sales.js` (store options, status labels, formats). New pages, not the store pages: they follow the store pages' layout, columns and detail, read only.
+**Head office pages** (task 2.5 frontend): `src/views/admin/headoffice/HeadOfficeTicketsHistory.vue`, `HeadOfficeSessionsHistory.vue`, `HeadOfficeReturns.vue` (their Excel files, 3.14.0: `list-exports.md`), shared code in `consolidated-sales.js` (store options, status labels, formats). New pages, not the store pages: they follow the store pages' layout, columns and detail, read only.
 - Lists: a Store column first (code and name), then the store page's columns; the cashier on tickets; a status column on returns. Filters: number, from / to (date and time on tickets, day on sessions and returns, as on the store pages), store (`store-options`, inactive stores marked), status, and the exact session number on tickets and returns.
 - Details: ticket with lines, payments (reference = `titleNumber`, due date) and summary, the loyalty member, the reception dates; session with its totals (sales, returns simple and voucher, both differences, as computed by the API), verification and the count lines in two tables (cashier, responsible); return with its original ticket (date and total, or "not received from the store yet"), voucher and lines.
 - Links open in a new tab, filtered on the store: a session's View tickets / View returns (`?storeId=&session=`), a ticket's or a return's session (`/headoffice/sessions?storeId=&number=`), a return's original ticket (`/headoffice/tickets?storeId=&ticketId=`, opens its detail).

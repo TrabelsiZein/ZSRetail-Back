@@ -329,7 +329,8 @@ day before. After an update from 3.12.0 the cards are known at the next heartbea
   ("Reçu", "En attente", "Refusé": the list refused, an error, another name there; "Non envoyé": the list not validated, or no store that
   follows; with a store chosen, the reception in that store), filtered in the page (`sellerInFilters`); the tab Magasins by pages with a search
   (`SellerStores`' `storeIds`); the tab Historique with its card "Filtres" and the lists' footer, filtered by the server
-  (`PaymentMethodHistory.vue`). A store's own page has no card.
+  (`PaymentMethodHistory.vue`). 3.14.0: the search and the state (the active ones at first) are in the card too, first, and the search of the tab Magasins in its
+  own; "Effacer les filtres" gives the page as it opens. A store's own page has no card: its search and state stay above the table.
 - **"Aperçu et validation"** opens a large window (`SellerStores.vue`): per store, who is created, taken over, switched off or has another
   name, and whether the store will refuse. "Valider la liste" then asks, and says that the old cards stop working.
 - The Stores page: an orange badge while a store has not the list, the state and its reason in the details, "Vendeurs" among what the

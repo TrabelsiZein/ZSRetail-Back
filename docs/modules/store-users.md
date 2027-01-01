@@ -235,7 +235,8 @@ closing, unknownRights, expected, waiting, waitingRoles}`; what is not known is 
   - The lists' card "Filtres" on the tab Utilisateurs: Magasin (who is addressed to it, "Tous les magasins" included), Rôle, Badge (avec / sans),
     Réception: "Reçu", "En attente" (also the closing of a session), "Refusé" (the list refused, an error, a list held, another name there, a badge
     refused), "Non envoyé" (the list not validated, or no store that follows); with a store chosen, the reception in that store. The list is read
-    whole and filtered in the page (`userInFilters`), beside the state buttons and the search; "Effacer les filtres" empties the card and the search.
+    whole and filtered in the page (`userInFilters`). 3.14.0: the search and the state (the active ones at first) are in the card too, first;
+    "Effacer les filtres" gives the page as it opens; the card says "38 sur 41" when a filter hides some. The search of the tabs Rôles and Magasins is in their card.
   - The tabs Rôles and Magasins have the lists' footer and a search (`AdminListPage` `embedded`): the roles by their name, the stores by their code
     or name (`storesMatching`, `StoreUsersPreview`'s `storeIds`). The store's own Roles page has the same search and pages.
 - The Stores page: an orange badge while a store has not the list (held too), the state and its reason in the details.

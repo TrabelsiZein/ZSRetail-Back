@@ -6,7 +6,7 @@ in the application (`APP_RELEASE_NOTES`) are written in `db/<version>/update.sql
 
 ## 3.14.0 — in progress (branch `release/3.14.0`, opened from `release/3.13.1` (c797ca56) on 2026-12-31)
 
-First topic: the ERP jobs of the stores managed from the headoffice.
+The ERP jobs of the stores managed from the headoffice, and the Excel files of the headoffice's lists.
 
 ### Features
 - **The headoffice sees and changes the ERP jobs of its stores** (`docs/modules/store-jobs.md`; its API, and the page "Tâches ERP des magasins"). Hidden without
@@ -20,6 +20,11 @@ First topic: the ERP jobs of the stores managed from the headoffice.
   now"). Only a job that is on, in a store that is online; an export once confirmed with its documents. The store runs it once, in a thread of its
   own (the link goes on), and tells at once that it runs, then its result and the documents still waiting. Not received within 15 minutes of the
   headoffice's clock: expired. The store stopped during it: interrupted, never run again by itself. One line of history.
+- **The Excel files of the headoffice's lists** (`docs/modules/list-exports.md`): tickets and returns, each with or without its lines, the network's vouchers
+  with their uses, the sessions. Every row of the page's filters, the store first. At most 50,000 rows in a file: above it no file, 409
+  `EXPORT_TOO_MANY_ROWS` with the number found. The right is the page's, checked by the address itself and by its line in `api-rights.txt`.
+- **"Tickets avec lignes" in a store** (`GET /sales-header/history/lines/export`): one row per item line, the same limit. The unit cost is in the answer only with
+  `read:admin-margins`. The file of before does not change.
 
 ### Enhancements
 - **A change of an ERP job is in the events**: turned on or off, or its schedule changed, before and after (`ERP_JOB_CHANGED`, "Tâche ERP modifiée",
@@ -32,6 +37,7 @@ First topic: the ERP jobs of the stores managed from the headoffice.
 - **The ERP jobs page shows only the jobs the store's connector does** (`docs/modules/erp-sync.md`): "Import des prix et des remises" and "Prix et remises
   supprimés dans l'ERP" are read by EMTOP's connector alone. Elsewhere they are neither shown nor run, nor told to the headoffice. The connector says it
   (abilities `SALES_PRICES_AND_DISCOUNTS` and `DELETION_LOG`), no fixed list.
+- A read may have its line in `api-rights.txt`: `ApiRightsGuard` then guards it as the others (`docs/modules/api-rights.md`). Every other read passes as before.
 
 ### Fixes
 - **A change of an ERP job made while it runs is kept.** The scheduler and "Run now" wrote the whole job read before the run at its end: a job turned
